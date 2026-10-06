@@ -1,0 +1,223 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/* Chỉ bật dark: khi có class .dark — tránh shadcn tự đổi màu theo hệ điều hành
+   trong khi bộ token hiện mới có giao diện sáng. */
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SF Mono", monospace;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Thang bề mặt kiểu Material 3 lấy từ design */
+  --color-surface-low: var(--surface-low);
+  --color-surface-container: var(--surface-container);
+  --color-surface-high: var(--surface-high);
+  --color-surface-highest: var(--surface-highest);
+  --color-on-surface-variant: var(--on-surface-variant);
+  --color-outline: var(--outline);
+  --color-outline-variant: var(--outline-variant);
+  --color-primary-container: var(--primary-container);
+  --color-tertiary: var(--tertiary);
+  --color-brand: var(--brand);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-deep: var(--brand-deep);
+
+  /* Trạng thái */
+  --color-danger-container: var(--danger-container);
+  --color-on-danger-container: var(--on-danger-container);
+  --color-warning: var(--warning);
+  --color-warning-strong: var(--warning-strong);
+  --color-warning-container: var(--warning-container);
+  --color-warning-border: var(--warning-border);
+  --color-success: var(--success);
+  --color-success-strong: var(--success-strong);
+  --color-success-container: var(--success-container);
+  --color-success-border: var(--success-border);
+  --color-live: var(--live);
+  --color-live-container: var(--live-container);
+
+  /* Màu avatar chữ cái đầu */
+  --color-avatar-primary: var(--avatar-primary);
+  --color-avatar-ocean: var(--avatar-ocean);
+  --color-avatar-teal: var(--avatar-teal);
+  --color-avatar-deep: var(--avatar-deep);
+  --color-avatar-slate: var(--avatar-slate);
+  --color-avatar-emerald: var(--avatar-emerald);
+  --color-avatar-violet: var(--avatar-violet);
+  --color-avatar-sky: var(--avatar-sky);
+  --color-avatar-amber: var(--avatar-amber);
+
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --shadow-card: 0 1px 2px rgb(11 28 48 / 0.04), 0 1px 3px rgb(11 28 48 / 0.03);
+  --shadow-float: 0 12px 32px rgb(11 28 48 / 0.08), 0 2px 6px rgb(11 28 48 / 0.04);
+
+  --animate-equalize: equalize 1.1s ease-in-out infinite;
+  --animate-caret: caret 1s steps(2, start) infinite;
+  --animate-rise: rise 0.5s cubic-bezier(0.2, 0, 0, 1) both;
+
+  @keyframes equalize {
+    0%,
+    100% {
+      transform: scaleY(0.35);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+  }
+
+  @keyframes caret {
+    to {
+      visibility: hidden;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+
+:root {
+  --radius: 0.75rem;
+
+  --background: #f8f9ff;
+  --foreground: #0b1c30;
+  --card: #ffffff;
+  --card-foreground: #0b1c30;
+  --popover: #ffffff;
+  --popover-foreground: #0b1c30;
+  --primary: #006194;
+  --primary-foreground: #ffffff;
+  --secondary: #c4e7ff;
+  --secondary-foreground: #004c69;
+  --muted: #eff4ff;
+  --muted-foreground: #707881;
+  --accent: #e5eeff;
+  --accent-foreground: #0b1c30;
+  --destructive: #ba1a1a;
+  --border: #e2e9f5;
+  --input: #d6dfec;
+  --ring: #006194;
+
+  --chart-1: #006194;
+  --chart-2: #40c2fd;
+  --chart-3: #007bb9;
+  --chart-4: #dce9ff;
+  --chart-5: #004d6a;
+
+  --sidebar: #ffffff;
+  --sidebar-foreground: #3f4850;
+  --sidebar-primary: #006194;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #dce9ff;
+  --sidebar-accent-foreground: #006194;
+  --sidebar-border: #eaf0f9;
+  --sidebar-ring: #006194;
+
+  --surface-low: #eff4ff;
+  --surface-container: #e5eeff;
+  --surface-high: #dce9ff;
+  --surface-highest: #d3e4fe;
+  --on-surface-variant: #3f4850;
+  --outline: #707881;
+  --outline-variant: #bfc7d1;
+  --primary-container: #007bb9;
+  --tertiary: #40c2fd;
+  --brand: #0284c7;
+  --brand-soft: #e0f2fe;
+  --brand-deep: #1a53d6;
+
+  --danger-container: #ffdad6;
+  --on-danger-container: #93000a;
+  --warning: #b45309;
+  --warning-strong: #d97706;
+  --warning-container: #fffbeb;
+  --warning-border: #fcd9a0;
+  --success: #047857;
+  --success-strong: #10b981;
+  --success-container: #ecfdf5;
+  --success-border: #a7f3d0;
+  --live: #dc2626;
+  --live-container: #fef2f2;
+
+  --avatar-primary: #006194;
+  --avatar-ocean: #007bb9;
+  --avatar-teal: #00668a;
+  --avatar-deep: #004d6a;
+  --avatar-slate: #6c748b;
+  --avatar-emerald: #047857;
+  --avatar-violet: #6366f1;
+  --avatar-sky: #0ea5e9;
+  --avatar-amber: #d97706;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
+@utility auth-backdrop {
+  background-color: var(--background);
+  background-image:
+    radial-gradient(60rem 36rem at 92% 70%, var(--brand-soft), transparent 65%),
+    radial-gradient(40rem 28rem at 8% 0%, var(--card), transparent 70%);
+}
