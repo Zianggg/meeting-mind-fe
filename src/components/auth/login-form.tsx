@@ -2,103 +2,104 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowRight, Lock, UserRound } from "lucide-react"
+import { Eye, EyeOff, Lock, UserRound } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "cn"
 
-import { IconInput, PasswordInput } from "@/components/auth/auth-fields"
+import { AuthCard, SocialSignIn } from "@/components/auth/auth-card"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field"
-import { currentUser } from "@/lib/data/people"
-import { notInMockup } from "@/lib/mockup"
+import type { DemoRole } from "@/lib/data/types"
+import { homeFor } from "@/lib/navigation"
+import { createAccess, demoRoles } from "@/lib/permissions"
+import { writeRoleCookie } from "@/lib/session"
+
+export const iconFieldClass =
+  "flex h-11 items-center gap-2 rounded-xl border border-input bg-card px-3 text-faint focus-within:border-primary focus-within:ring-3 focus-within:ring-primary-soft [&_input]:h-full [&_input]:min-w-0 [&_input]:flex-1 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-none"
 
 export function LoginForm() {
   const router = useRouter()
-  const [error, setError] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
+  const [email, setEmail] = useState("my@meetingmind.vn")
+  const [password, setPassword] = useState("password123")
+  const [show, setShow] = useState(false)
+  const [remember, setRemember] = useState(true)
+  const [role, setRole] = useState<DemoRole>("pm")
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const identifier = String(form.get("identifier") ?? "").trim()
-    const password = String(form.get("password") ?? "")
-
-    if (!identifier || !password) {
-      setError("Vui lòng nhập tên đăng nhập hoặc email và mật khẩu.")
-      return
-    }
-
-    setError(null)
-    setPending(true)
-    toast.success("Đăng nhập thành công", {
-      description: `Chào mừng trở lại, ${currentUser.name}!`,
-    })
-    router.push("/dashboard")
+  const signIn = (via?: string) => {
+    if (!via && (!email.trim() || !password)) return toast.error("Nhập email và mật khẩu")
+    writeRoleCookie(role)
+    toast.success(`Đã đăng nhập${via ? ` bằng ${via}` : ""}`, { description: demoRoles[role].label })
+    router.push(homeFor(createAccess(role)))
   }
 
   return (
-    <form noValidate onSubmit={handleSubmit}>
-      <FieldGroup className="gap-4">
-        <Field>
-          <FieldLabel htmlFor="identifier">Tên đăng nhập hoặc Email</FieldLabel>
-          <IconInput
-            icon={UserRound}
-            id="identifier"
-            name="identifier"
-            autoComplete="username"
-            defaultValue="hntramyy@gmail.com"
-            aria-invalid={!!error}
-          />
-        </Field>
-
-        <Field>
-          <FieldLabel htmlFor="password">Mật khẩu</FieldLabel>
-          <PasswordInput
-            icon={Lock}
-            id="password"
-            name="password"
+    <AuthCard
+      eyebrow="Chào mừng trở lại"
+      title="Đăng nhập"
+      active="login"
+      onSubmit={(e) => {
+        e.preventDefault()
+        signIn()
+      }}
+    >
+      <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
+        Tên đăng nhập hoặc Email
+        <span className={iconFieldClass}>
+          <UserRound className="size-4.5" />
+          <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+        </span>
+      </label>
+      <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
+        Mật khẩu
+        <span className={iconFieldClass}>
+          <Lock className="size-4.5" />
+          <input
+            type={show ? "text" : "password"}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
-            defaultValue="meetingmind26"
-            aria-invalid={!!error}
           />
-        </Field>
-
-        <div className="flex items-center justify-between gap-3">
-          <Field orientation="horizontal" className="w-auto gap-2.5">
-            <Checkbox id="remember" name="remember" defaultChecked className="data-checked:border-brand data-checked:bg-brand" />
-            <FieldLabel
-              htmlFor="remember"
-              className="font-normal text-on-surface-variant"
-            >
-              Ghi nhớ
-            </FieldLabel>
-          </Field>
           <button
             type="button"
-            className="rounded-sm text-sm font-semibold text-brand hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-            onClick={() => notInMockup("Khôi phục mật khẩu")}
+            onClick={() => setShow(!show)}
+            aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+            className="rounded-md p-1 text-muted-foreground hover:bg-muted"
           >
-            Quên mật khẩu?
+            {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
           </button>
+        </span>
+      </label>
+      <div className="flex flex-wrap items-center justify-between gap-2.5 text-[13px]">
+        <label className="flex items-center gap-2 font-medium">
+          <Checkbox checked={remember} onCheckedChange={(c) => setRemember(!!c)} /> Ghi nhớ
+        </label>
+        <button type="button" className="font-semibold text-primary-text" onClick={() => toast("Đã gửi link đặt lại mật khẩu")}>
+          Quên mật khẩu?
+        </button>
+      </div>
+
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-[12.5px] font-semibold text-muted-foreground">Xem demo với vai trò</legend>
+        <div className="flex flex-wrap gap-1.5">
+          {(Object.keys(demoRoles) as DemoRole[]).map((key) => (
+            <label
+              key={key}
+              className={cn(
+                "cursor-pointer rounded-full border border-input px-2.5 py-1.25 text-xs font-semibold text-muted-foreground has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+                role === key && "border-primary-pastel bg-primary-soft text-primary-text"
+              )}
+            >
+              <input type="radio" name="demo-role" className="sr-only" checked={role === key} onChange={() => setRole(key)} />
+              {demoRoles[key].label}
+            </label>
+          ))}
         </div>
+      </fieldset>
 
-        {error && <FieldError>{error}</FieldError>}
-
-        <Button
-          type="submit"
-          size="xl"
-          disabled={pending}
-          className="h-11 rounded-xl bg-brand text-[15px] shadow-sm hover:bg-brand/90"
-        >
-          {pending ? "Đang đăng nhập…" : "Đăng nhập"}
-          <ArrowRight data-icon="inline-end" />
-        </Button>
-      </FieldGroup>
-    </form>
+      <Button type="submit" size="xl">
+        Đăng nhập →
+      </Button>
+      <SocialSignIn onSelect={signIn} />
+    </AuthCard>
   )
 }

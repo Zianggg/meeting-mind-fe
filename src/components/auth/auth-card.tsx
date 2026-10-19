@@ -1,83 +1,71 @@
 import Link from "next/link"
 import { cn } from "cn"
 
-import { SocialSignIn } from "@/components/auth/social-sign-in"
+import { GoogleIcon, MicrosoftIcon } from "@/components/brand/provider-icons"
+import { Button } from "@/components/ui/button"
 
-type AuthMode = "login" | "register"
-
-const tabs: { mode: AuthMode; label: string; href: string }[] = [
-  { mode: "login", label: "Đăng nhập", href: "/login" },
-  { mode: "register", label: "Đăng ký", href: "/register" },
-]
-
+/** Khung thẻ đăng nhập/đăng ký: viền trên màu chính, tab chuyển hai form. */
 export function AuthCard({
-  mode,
   eyebrow,
   title,
+  active,
   children,
-  footer,
+  ...props
 }: {
-  mode: AuthMode
   eyebrow: string
   title: string
+  active: "login" | "register"
   children: React.ReactNode
-  footer: React.ReactNode
-}) {
+} & Omit<React.ComponentProps<"form">, "title">) {
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-card shadow-float ring-1 ring-border/70">
-      <div
-        aria-hidden
-        className="absolute inset-x-0 top-0 h-1.5 bg-linear-to-r from-tertiary via-brand to-brand-deep"
-      />
+    <form
+      className="flex flex-col gap-3.5 rounded-[22px] border-t-4 border-primary bg-card p-7.5 shadow-[0_30px_60px_-24px_rgb(20_30_58/0.3)]"
+      {...props}
+    >
+      <span className="text-center text-xs font-bold tracking-widest text-primary-text uppercase">{eyebrow}</span>
+      <h2 className="-mt-1.5 text-center text-[23px] font-semibold">{title}</h2>
+      <nav className="flex gap-1 rounded-xl bg-muted p-1" aria-label="Chọn form">
+        {(
+          [
+            ["login", "Đăng nhập", "/login"],
+            ["register", "Đăng ký", "/register"],
+          ] as const
+        ).map(([key, label, href]) => (
+          <Link
+            key={key}
+            href={href}
+            aria-current={active === key ? "page" : undefined}
+            className={cn(
+              "flex h-8.5 flex-1 items-center justify-center rounded-lg text-[13px] font-semibold text-muted-foreground",
+              active === key && "bg-card text-primary-text shadow-card"
+            )}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </form>
+  )
+}
 
-      <div className="px-6 pt-10 pb-6 sm:px-8">
-        <p className="text-center text-xs font-semibold tracking-[0.12em] text-brand uppercase">
-          {eyebrow}
-        </p>
-        <h1 className="mt-1 text-center font-heading text-2xl font-bold tracking-tight">
-          {title}
-        </h1>
-
-        <nav
-          aria-label="Đăng nhập hoặc đăng ký"
-          className="mt-6 grid grid-cols-2 rounded-xl bg-muted p-1"
-        >
-          {tabs.map((tab) => (
-            <Link
-              key={tab.mode}
-              href={tab.href}
-              aria-current={tab.mode === mode ? "page" : undefined}
-              className={cn(
-                "rounded-lg py-2 text-center text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                tab.mode === mode
-                  ? "bg-card text-brand shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="mt-6">{children}</div>
-
-        <div className="my-5 flex items-center gap-3 text-xs font-medium tracking-[0.12em] text-outline uppercase">
-          <span className="h-px flex-1 bg-border" />
-          Hoặc tiếp tục với
-          <span className="h-px flex-1 bg-border" />
-        </div>
-
-        <SocialSignIn />
-
-        <p className="mt-5 border-t border-border/70 pt-5 text-center text-sm text-on-surface-variant">
-          {footer}
-        </p>
+export function SocialSignIn({ onSelect }: { onSelect: (provider: string) => void }) {
+  return (
+    <>
+      <div className="flex items-center gap-2.5 text-[11.5px] font-bold tracking-wider text-faint uppercase before:flex-1 before:border-t after:flex-1 after:border-t">
+        Hoặc tiếp tục với
       </div>
-
-      <div className="flex items-center justify-end gap-2 border-t border-border/70 bg-background px-6 py-3 text-xs font-medium text-on-surface-variant">
-        <span className="size-2 rounded-full bg-success-strong" />
-        Trạng thái dịch vụ: 100% Hoạt động
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" variant="outline" size="lg" onClick={() => onSelect("Google")}>
+          <GoogleIcon className="size-4" /> Google
+        </Button>
+        <Button type="button" variant="outline" size="lg" onClick={() => onSelect("Microsoft 365")}>
+          <MicrosoftIcon className="size-4" /> Microsoft 365
+        </Button>
       </div>
-    </div>
+      <p className="text-center text-xs text-muted-foreground">
+        Đăng nhập bằng Google không đồng nghĩa đã cấp quyền đọc Calendar.
+      </p>
+    </>
   )
 }

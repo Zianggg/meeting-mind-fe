@@ -1,77 +1,95 @@
 import {
   BookOpen,
+  CalendarDays,
   Folder,
-  LayoutDashboard,
-  MessagesSquare,
-  SlidersHorizontal,
-  Sparkles,
-  SquareKanban,
-  TriangleAlert,
-  Users,
-  Video,
+  LayoutGrid,
+  ListChecks,
+  Settings,
   type LucideIcon,
 } from "lucide-react"
 
-export type NavItem = {
-  title: string
+import type { Access } from "@/lib/permissions"
+
+export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks" | "pendingVoice"
+
+export type NavLeaf = {
+  title: string | ((access: Access) => string)
   href: string
+  badge?: { key: BadgeKey; tone: "ai" | "bad" }
+  show?: (access: Access) => boolean
+}
+
+export type NavEntry = {
+  title: string
   icon: LucideIcon
-  iconClassName?: string
-  badge?: { value: number; tone: "info" | "danger" }
+  href?: string
+  children?: NavLeaf[]
+  show?: (access: Access) => boolean
 }
 
-export type NavGroup = {
-  label: string
-  items: NavItem[]
-}
+const notGuest = (a: Access) => !a.isGuest
 
-/** Cuộc họp đang ghi âm trực tiếp — đích của nút "Ghi âm" nhanh trên sidebar. */
-export const LIVE_MEETING_HREF = "/meetings/kien-truc-sprint-23"
-
-export const navGroups: NavGroup[] = [
+/** Menu chính. Mục nào hiện ra phụ thuộc quyền (PROJECT_OVERVIEW §13). */
+export const mainNav: NavEntry[] = [
+  { title: "Tổng quan", icon: LayoutGrid, href: "/dashboard", show: notGuest },
+  { title: "Cuộc họp được mời", icon: CalendarDays, href: "/invited", show: (a) => a.isGuest },
   {
-    label: "Tổng quan",
-    items: [
-      { title: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-      { title: "Cuộc họp", href: "/meetings", icon: Video },
-      { title: "Dự án", href: "/projects", icon: Folder },
+    title: "Cuộc họp",
+    icon: CalendarDays,
+    show: notGuest,
+    children: [
+      { title: "Lịch họp sắp tới", href: "/meetings/upcoming" },
+      { title: "Chờ duyệt", href: "/meetings/pending", badge: { key: "pendingMinutes", tone: "ai" }, show: (a) => a.canReview },
+      { title: "Đã hoàn tất", href: "/meetings/completed" },
+      { title: "Ghi âm cá nhân", href: "/meetings/personal" },
+      { title: "Tất cả cuộc họp", href: "/meetings" },
     ],
   },
+  { title: "Dự án", icon: Folder, href: "/projects", show: notGuest },
   {
-    label: "Duyệt & công việc",
-    items: [
-      {
-        title: "Hàng đợi duyệt AI",
-        href: "/review",
-        icon: Sparkles,
-        badge: { value: 3, tone: "info" },
-      },
-      { title: "Task Board", href: "/tasks", icon: SquareKanban },
-      {
-        title: "Cảnh báo rủi ro",
-        href: "/risks",
-        icon: TriangleAlert,
-        iconClassName: "text-destructive",
-        badge: { value: 2, tone: "danger" },
-      },
+    title: "Công việc",
+    icon: ListChecks,
+    show: notGuest,
+    children: [
+      { title: "Task cần duyệt", href: "/work/review", badge: { key: "pendingReviews", tone: "ai" }, show: (a) => a.canReview },
+      { title: (a) => (a.canReview ? "Task board" : "Việc của tôi"), href: "/work/board" },
+      { title: "Task tồn", href: "/work/backlog", show: (a) => a.canReview },
+      { title: "Cảnh báo", href: "/work/alerts", badge: { key: "risks", tone: "bad" } },
     ],
   },
-  {
-    label: "Tìm kiếm & hỏi đáp",
-    items: [
-      { title: "Notebook", href: "/notebook", icon: BookOpen },
-      { title: "Hỏi đáp AI", href: "/chat", icon: MessagesSquare },
-    ],
-  },
-  {
-    label: "Cài đặt",
-    items: [
-      { title: "Thành viên & Quyền", href: "/members", icon: Users },
-      { title: "Cài đặt & Tích hợp", href: "/settings", icon: SlidersHorizontal },
-    ],
-  },
+  { title: "Tri thức", icon: BookOpen, href: "/knowledge", show: notGuest },
 ]
 
-export function isNavActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`)
+const adminOnly = (a: Access) => a.canAdminWorkspace
+
+export const settingsNav: NavEntry = {
+  title: "Cài đặt",
+  icon: Settings,
+  children: [
+    { title: "Tài khoản", href: "/settings/account" },
+    { title: "Thành viên & quyền", href: "/settings/members", show: adminOnly },
+    { title: "Mẫu giọng", href: "/settings/voice", badge: { key: "pendingVoice", tone: "ai" }, show: adminOnly },
+    { title: "Tích hợp", href: "/settings/integrations", show: adminOnly },
+    { title: "Mẫu biên bản", href: "/settings/templates", show: adminOnly },
+    { title: "Lưu trữ dữ liệu", href: "/settings/storage", show: adminOnly },
+    { title: "Nhật ký hoạt động", href: "/settings/audit", show: adminOnly },
+  ],
+}
+
+export function homeFor(access: Access) {
+  return access.isGuest ? "/invited" : "/dashboard"
+}
+
+export function leafTitle(leaf: NavLeaf, access: Access) {
+  return typeof leaf.title === "function" ? leaf.title(access) : leaf.title
+}
+
+/** Khớp chính xác để "/meetings" không sáng khi đang ở "/meetings/upcoming". */
+export function isLeafActive(pathname: string, href: string) {
+  return pathname === href
+}
+
+export function isEntryActive(pathname: string, entry: NavEntry) {
+  if (entry.href) return pathname === entry.href || pathname.startsWith(`${entry.href}/`)
+  return entry.children?.some((c) => pathname === c.href || pathname.startsWith(`${c.href}/`)) ?? false
 }

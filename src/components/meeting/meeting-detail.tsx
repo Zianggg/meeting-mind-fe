@@ -1,0 +1,155 @@
+"use client"
+
+import { useState } from "react"
+import Link from "next/link"
+import { toast } from "sonner"
+
+import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab"
+import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
+import { OverviewTab } from "@/components/meeting/overview-tab"
+import { TasksTab } from "@/components/meeting/tasks-tab"
+import { RecordActions, canRecordNow } from "@/components/meeting/record-actions"
+import { TranscriptTab } from "@/components/meeting/transcript-tab"
+import { useUi } from "@/components/providers/ui-store"
+import { useWorkspace } from "@/components/providers/workspace-store"
+import { EmptyState } from "@/components/shared/empty-state"
+import { NoAccess } from "@/components/shared/guard"
+import { DateTile, PhaseBadge, ProjectTag } from "@/components/shared/labels"
+import { Panel } from "@/components/shared/panel"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { sourceLabel } from "@/lib/data/meetings"
+import type { Meeting } from "@/lib/data/types"
+import { addMinutes, relativeDay } from "@/lib/format"
+
+export type MeetingTab = "overview" | "transcript" | "notes" | "minutes" | "tasks"
+
+const tabCount = "rounded-full px-1.75 text-[11px]"
+
+export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: MeetingTab }) {
+  const { access, meetings, reviews, tasks } = useWorkspace()
+  const meeting = meetings.find((m) => m.id === id)
+  const notes = useVisibleNotes(id)
+  const upcoming = meeting?.phase === "scheduled" || meeting?.phase === "bot_scheduled"
+  const [tab, setTab] = useState<MeetingTab>(initialTab ?? (upcoming ? "overview" : "transcript"))
+
+  if (!meeting) {
+    return (
+      <Panel>
+        <EmptyState title="Không tìm thấy cuộc họp" description="Cuộc họp đã bị xóa hoặc đường dẫn không đúng.">
+          <Button asChild variant="soft">
+            <Link href="/meetings">Về danh sách cuộc họp</Link>
+          </Button>
+        </EmptyState>
+      </Panel>
+    )
+  }
+
+  // Có mặt trong danh sách tham dự không đồng nghĩa có quyền xem nội dung (§13.4).
+  if (!access.canViewMeeting(meeting)) {
+    return (
+      <NoAccess
+        title="Bạn chưa có quyền đọc nội dung cuộc họp này"
+        description={
+          meeting.visibility === "private"
+            ? "Đây là ghi âm cá nhân, chỉ người tạo xem được."
+            : "Quyền đọc xét theo dự án và chế độ hiển thị của cuộc họp."
+        }
+        requestable={meeting.visibility !== "private"}
+      />
+    )
+  }
+
+  const meetingReviews = reviews.filter((r) => r.meetingId === id)
+  const taskCount = meetingReviews.length
+    ? meetingReviews.filter((r) => r.status === "pending").length || meetingReviews.length
+    : tasks.filter((t) => t.meetingId === id).length
+
+  return (
+    <>
+      <MeetingHeader meeting={meeting} />
+      <Tabs value={tab} onValueChange={(v) => setTab(v as MeetingTab)} className="gap-4.5">
+        <TabsList>
+          <TabsTrigger value="overview">Thông tin</TabsTrigger>
+          <TabsTrigger value="transcript">Transcript</TabsTrigger>
+          <TabsTrigger value="notes">
+            Ghi chú <span className={`${tabCount} bg-primary-soft text-primary-text`}>{notes.length}</span>
+          </TabsTrigger>
+          <TabsTrigger value="minutes">
+            Biên bản{" "}
+            <span className={`${tabCount} bg-primary-soft text-primary-text`}>
+              {meeting.minutesStatus ? minutesStatusLabel[meeting.minutesStatus] : "—"}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="tasks">
+            Task <span className={`${tabCount} bg-ai-soft text-ai`}>{taskCount}</span>
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview">
+          <OverviewTab meeting={meeting} />
+        </TabsContent>
+        <TabsContent value="transcript">
+          <TranscriptTab meeting={meeting} />
+        </TabsContent>
+        <TabsContent value="notes">
+          <NotesTab meeting={meeting} />
+        </TabsContent>
+        <TabsContent value="minutes">
+          <MinutesTab meeting={meeting} />
+        </TabsContent>
+        <TabsContent value="tasks">
+          <TasksTab meeting={meeting} />
+        </TabsContent>
+      </Tabs>
+    </>
+  )
+}
+
+function MeetingHeader({ meeting }: { meeting: Meeting }) {
+  const { access } = useWorkspace()
+  const { openDialog } = useUi()
+  const manage = access.canManageMeeting(meeting)
+
+  let actions: React.ReactNode = null
+  if (canRecordNow(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
+  else if (meeting.phase === "scheduled")
+    actions = (
+      <Badge variant="info">
+        Diễn ra {relativeDay(meeting.date).toLowerCase()} lúc {meeting.time}
+      </Badge>
+    )
+  else if (meeting.phase === "bot_scheduled" && manage)
+    actions = <Button onClick={() => openDialog({ kind: "bot" })}>Cấu hình bot</Button>
+  else if (meeting.phase === "failed" && manage)
+    actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải lại tệp</Button>
+  else if (meeting.minutesStatus === "approved")
+    actions = (
+      <>
+        {manage && (
+          <Button variant="soft" onClick={() => openDialog({ kind: "share", meetingId: meeting.id })}>
+            Chia sẻ biên bản
+          </Button>
+        )}
+        <Button onClick={() => toast.success("Đã xuất biên bản PDF")}>Xuất PDF</Button>
+      </>
+    )
+
+  return (
+    <div className="mb-4.5 flex flex-wrap items-center gap-3.5">
+      <DateTile date={meeting.date} size="lg" />
+      <div className="min-w-0 flex-1">
+        <h1 className="text-2xl font-bold tracking-tight">{meeting.title}</h1>
+        <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
+          <ProjectTag projectId={meeting.projectId} />
+          <span>
+            {relativeDay(meeting.date)} · {meeting.time} – {addMinutes(meeting.time, meeting.durationMin)}
+          </span>
+          <span>{sourceLabel[meeting.sourceType]}</span>
+          <PhaseBadge phase={meeting.phase} />
+        </div>
+      </div>
+      {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
+    </div>
+  )
+}

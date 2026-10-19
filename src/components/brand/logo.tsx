@@ -1,4 +1,3 @@
-import { AudioLines } from "lucide-react"
 import { cn } from "cn"
 
 export function LogoMark({ className }: { className?: string }) {
@@ -6,44 +5,22 @@ export function LogoMark({ className }: { className?: string }) {
     <span
       aria-hidden
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-primary-container to-primary text-primary-foreground shadow-sm",
+        "grid size-8 shrink-0 place-items-center rounded-[10px] bg-linear-to-br from-[#8FB3FF] to-[#4C7CEB] shadow-glow",
         className
       )}
     >
-      <AudioLines className="size-5" strokeWidth={2.25} />
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 17V7l4.5 6L12 7l3.5 6L20 7v10" />
+      </svg>
     </span>
   )
 }
 
-/** Logo trên trang đăng nhập/đăng ký: chữ "Mind" tô màu thương hiệu. */
-export function BrandWordmark({ className }: { className?: string }) {
+export function Logo({ className, textClassName }: { className?: string; textClassName?: string }) {
   return (
     <span className={cn("flex items-center gap-2.5", className)}>
-      <LogoMark className="size-9 from-tertiary to-brand" />
-      <span className="font-heading text-lg font-bold tracking-tight text-foreground">
-        Meeting<span className="text-brand">Mind</span>
-      </span>
-    </span>
-  )
-}
-
-/** Logo trong sidebar ứng dụng. */
-export function WorkspaceLogo({
-  className,
-  textClassName,
-}: {
-  className?: string
-  textClassName?: string
-}) {
-  return (
-    <span className={cn("flex items-center gap-3", className)}>
       <LogoMark />
-      <span className={cn("flex min-w-0 flex-col leading-tight", textClassName)}>
-        <span className="font-heading text-[17px] font-bold tracking-tight text-foreground">
-          MeetingMind
-        </span>
-        <span className="text-xs font-semibold text-primary">AI Workspace</span>
-      </span>
+      <b className={cn("text-[16.5px] font-bold tracking-tight text-foreground", textClassName)}>MeetingMind</b>
     </span>
   )
 }

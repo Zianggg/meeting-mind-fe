@@ -1,38 +1,31 @@
 "use client"
 
-import { useState } from "react"
-
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
+import { OverlayHost } from "@/components/overlays/overlay-host"
+import { RecordingProvider } from "@/components/providers/recording-store"
+import { UiProvider } from "@/components/providers/ui-store"
+import { WorkspaceProvider } from "@/components/providers/workspace-store"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import { useMediaQuery } from "@/hooks/use-media-query"
+import type { DemoRole } from "@/lib/data/types"
 
-/**
- * Khung ứng dụng: sidebar mở đầy đủ từ 1280px, thu thành thanh icon ở 1024–1279px
- * (DESIGN_SYSTEM.md mục 3), và thành drawer dưới 1024px.
- */
-export function AppShell({ children }: { children: React.ReactNode }) {
-  const isWide = useMediaQuery("(min-width: 1280px)", true)
-  const [override, setOverride] = useState<boolean | null>(null)
-
+export function AppShell({ initialRole, children }: { initialRole: DemoRole; children: React.ReactNode }) {
   return (
-    <SidebarProvider
-      open={override ?? isWide}
-      onOpenChange={setOverride}
-      style={
-        {
-          "--sidebar-width": "18rem",
-          "--sidebar-width-icon": "4.5rem",
-        } as React.CSSProperties
-      }
-    >
-      <AppSidebar />
-      <SidebarInset className="min-w-0">
-        <AppTopbar />
-        <div className="mx-auto flex w-full max-w-340 flex-1 flex-col px-4 py-6 sm:px-6">
-          {children}
-        </div>
-      </SidebarInset>
-    </SidebarProvider>
+    <WorkspaceProvider initialRole={initialRole}>
+      <RecordingProvider>
+        <UiProvider>
+          <SidebarProvider style={{ "--sidebar-width": "15.75rem" } as React.CSSProperties}>
+            <AppSidebar />
+            <SidebarInset className="min-w-0 bg-background">
+              <div className="mx-auto w-full max-w-360 flex-1 px-4 pt-5.5 pb-14 sm:px-7">
+                <AppTopbar />
+                {children}
+              </div>
+            </SidebarInset>
+          </SidebarProvider>
+          <OverlayHost />
+        </UiProvider>
+      </RecordingProvider>
+    </WorkspaceProvider>
   )
 }
