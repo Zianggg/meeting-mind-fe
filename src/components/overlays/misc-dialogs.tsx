@@ -16,6 +16,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
+import * as live from "@/lib/api/live"
 import { getPerson } from "@/lib/data/people"
 import { disciplineLabel, getProject, projects } from "@/lib/data/projects"
 import type { Discipline } from "@/lib/data/types"
@@ -32,8 +33,10 @@ const cancel = (onClose: Close, label = "Hủy") => (
 /* ---------- Dự án mới: chỉ Owner/Admin (§13.3) ---------- */
 
 export function NewProjectDialog({ onClose }: { onClose: Close }) {
+  const { isLive, reloadWorkspace } = useWorkspace()
   const [name, setName] = useState("")
   const [key, setKey] = useState("")
+  const [description, setDescription] = useState("")
   const pmCandidates = workspaceMembers.filter((m) => m.role === "MEMBER" && m.status === "active")
 
   return (
@@ -47,6 +50,17 @@ export function NewProjectDialog({ onClose }: { onClose: Close }) {
           <Button
             onClick={() => {
               if (!name.trim() || !key.trim()) return toast.error("Nhập tên và mã dự án")
+              if (isLive) {
+                // Backend chưa có cột mã dự án; mã chỉ dùng hiển thị (tạo từ tên).
+                return live
+                  .createProject({ name: name.trim(), description: description.trim() })
+                  .then(async () => {
+                    await reloadWorkspace()
+                    toast.success(`Đã tạo dự án ${name.trim()}`)
+                    onClose()
+                  })
+                  .catch((err) => toast.error("Không tạo được dự án", { description: err instanceof Error ? err.message : String(err) }))
+              }
               toast.success(`Đã tạo dự án ${name.trim()}`)
               onClose()
             }}
@@ -74,7 +88,7 @@ export function NewProjectDialog({ onClose }: { onClose: Close }) {
         </FormField>
       </FieldRow>
       <FormField label="Mô tả">
-        <Input placeholder="Mô tả ngắn" />
+        <Input placeholder="Mô tả ngắn" value={description} onChange={(e) => setDescription(e.target.value)} />
       </FormField>
     </Modal>
   )
@@ -83,7 +97,8 @@ export function NewProjectDialog({ onClose }: { onClose: Close }) {
 /* ---------- Mời thành viên (§13.2: Owner/Admin mời Member/Viewer) ---------- */
 
 export function InviteDialog({ projectId, onClose }: { projectId?: string; onClose: Close }) {
-  const [emails, setEmails] = useState<string[]>(["an.nguyen@congty.vn"])
+  const { isLive, reloadWorkspace } = useWorkspace()
+  const [emails, setEmails] = useState<string[]>(isLive ? [] : ["an.nguyen@congty.vn"])
   const [draft, setDraft] = useState("")
   const [role, setRole] = useState("MEMBER")
   const [selected, setSelected] = useState<string[]>(projectId ? [projectId] : [])
@@ -108,6 +123,20 @@ export function InviteDialog({ projectId, onClose }: { projectId?: string; onClo
           <Button
             onClick={() => {
               if (!emails.length) return toast.error("Thêm ít nhất một email")
+              if (isLive) {
+                // Khách mời được cấp quyền theo từng cuộc họp (meeting_access), không có vai trò workspace.
+                if (role === "GUEST") return toast.error("Mời khách theo cuộc họp chưa hỗ trợ", { description: "Chọn Member hoặc Viewer." })
+                // Chưa có luồng gửi mail mời: chỉ thêm được người đã có tài khoản.
+                const workspaceRole = role === "VIEWER" ? "VIEWER" : "MEMBER"
+                return Promise.allSettled(emails.map((e) => live.inviteMember(e, workspaceRole))).then(async (results) => {
+                  const failed = emails.filter((_, i) => results[i].status === "rejected")
+                  const added = emails.length - failed.length
+                  if (added) toast.success(`Đã thêm ${added} thành viên`)
+                  if (failed.length) toast.error(`Chưa thêm được: ${failed.join(", ")}`, { description: "Người này cần đăng ký tài khoản trước." })
+                  await reloadWorkspace()
+                  if (!failed.length) onClose()
+                })
+              }
               toast.success(`Đã gửi ${emails.length} lời mời`)
               onClose()
             }}

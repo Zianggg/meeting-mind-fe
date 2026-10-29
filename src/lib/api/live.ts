@@ -1,0 +1,383 @@
+import {
+  type ApiAgendaItem,
+  type ApiComment,
+  type ApiMeeting,
+  type ApiMember,
+  type ApiMinutesVersion,
+  type ApiNote,
+  type ApiParticipant,
+  type ApiProject,
+  type ApiReviewItem,
+  type ApiSegment,
+  type ApiTask,
+  type LiveMinutes,
+  dateToIso,
+  registerPeople,
+  replaceProjects,
+  toAgenda,
+  toApiNoteType,
+  toApiUser,
+  toComment,
+  toMeeting,
+  toMinutes,
+  toNote,
+  toParticipants,
+  toReviews,
+  toTask,
+  toTranscript,
+  todayIso,
+} from "@/lib/api/adapters"
+import { api, getSession, saveSession, type Session } from "@/lib/api/client"
+import { setToday } from "@/lib/data/meetings"
+import type {
+  ActionItem,
+  AgendaItem,
+  DemoRole,
+  Meeting,
+  MinutesStatus,
+  Note,
+  NoteType,
+  Participant,
+  Priority,
+  ReviewItem,
+  SourceType,
+  TaskComment,
+  TaskStatus,
+  TranscriptSegment,
+  WorkspaceRole,
+} from "@/lib/data/types"
+
+/**
+ * Mọi lời gọi core-service của giao diện. Component không gọi `api` trực tiếp
+ * mà đi qua store (workspace-store.tsx) hoặc các hàm ở đây.
+ */
+
+const workspaceId = () => getSession()?.workspaceId ?? ""
+
+/* ---------- Đăng nhập, đăng ký ---------- */
+
+type Workspace = { _id: string; name: string; role: WorkspaceRole }
+
+/**
+ * Đăng nhập rồi chọn workspace đầu tiên mình là thành viên. Trả về vai trò
+ * giao diện để dựng menu: Owner/Admin → admin, là PM ở ít nhất một dự án → pm.
+ */
+export async function signIn(username: string, password: string): Promise<{ session: Session; role: DemoRole }> {
+  const tokens = await api<{ accessToken: string; refreshToken: string }>("/auth/login", {
+    method: "POST",
+    body: { username, password, platform: "Web" },
+    anonymous: true,
+  })
+  // Lưu token trước để các lời gọi sau có Authorization.
+  const draft: Session = {
+    ...tokens,
+    userId: "",
+    username,
+    workspaceId: "",
+    workspaceName: "",
+    workspaceRole: "MEMBER",
+  }
+  saveSession(draft)
+
+  const [me, workspaces] = await Promise.all([
+    api<{ _id: string; username: string; fullname?: string; email?: string }>("/user/me"),
+    api<Workspace[]>("/me/workspaces"),
+  ])
+  const workspace = workspaces[0]
+  if (!workspace) throw new Error("Tài khoản chưa thuộc workspace nào")
+
+  const session: Session = {
+    ...draft,
+    userId: me._id,
+    username: me.username,
+    fullname: me.fullname,
+    email: me.email,
+    workspaceId: workspace._id,
+    workspaceName: workspace.name,
+    workspaceRole: workspace.role,
+  }
+  saveSession(session)
+
+  let role: DemoRole = "member"
+  if (workspace.role === "OWNER" || workspace.role === "ADMIN") role = "admin"
+  else {
+    const projects = await api<ApiProject[]>("/me/projects", { query: { workspaceId: workspace._id } })
+    if (projects.some((p) => p.myRole === "PM")) role = "pm"
+  }
+  return { session, role }
+}
+
+const slugOf = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40) || "workspace"
+
+/** Tạo tài khoản, đăng nhập, rồi tạo workspace mà mình là chủ sở hữu. */
+export async function register(input: { fullname: string; email: string; password: string; workspace: string }) {
+  await api("/auth/register", {
+    method: "POST",
+    body: { username: input.email, email: input.email, fullname: input.fullname, password: input.password },
+    anonymous: true,
+  })
+  const tokens = await api<{ accessToken: string; refreshToken: string }>("/auth/login", {
+    method: "POST",
+    body: { username: input.email.trim().toLowerCase(), password: input.password, platform: "Web" },
+    anonymous: true,
+  })
+  saveSession({ ...tokens, userId: "", username: input.email, workspaceId: "", workspaceName: "", workspaceRole: "OWNER" })
+  const name = input.workspace.trim() || `Workspace của ${input.fullname.trim()}`
+  await api("/workspace", {
+    method: "POST",
+    body: {
+      name,
+      slug: `${slugOf(name)}-${Date.now().toString(36)}`,
+      plan: "free",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh",
+    },
+  })
+  return signIn(input.email.trim().toLowerCase(), input.password)
+}
+
+export function changePassword(oldPass: string, newPass: string) {
+  return api("/user/me/password", { method: "PUT", body: { oldPass, newPass } })
+}
+
+/* ---------- Dữ liệu workspace ---------- */
+
+/** Nạp người, dự án, cuộc họp, task mình xem được; ghi người và dự án vào bảng dùng chung. */
+export async function loadWorkspace(
+  session: Session
+): Promise<{ meetings: Meeting[]; tasks: ActionItem[]; reviews: ReviewItem[] }> {
+  const query = { workspaceId: session.workspaceId }
+  const [members, projects, apiMeetings, tasks, reviewItems] = await Promise.all([
+    api<ApiMember[]>("/me/members", { query }),
+    api<ApiProject[]>("/me/projects", { query }),
+    api<ApiMeeting[]>("/me/meetings", { query }),
+    api<ApiTask[]>("/me/tasks", { query }),
+    api<(ApiReviewItem & { meetingId: string })[]>("/me/review-items", { query }),
+  ])
+  registerPeople(session.userId, members)
+  replaceProjects(projects)
+  setToday(todayIso())
+  const meetings = apiMeetings.map(toMeeting)
+  // Chưa có transcript ở đây: mốc thời gian của câu nguồn có khi mở cuộc họp.
+  const reviews = meetings.flatMap((m) => toReviews(reviewItems.filter((i) => i.meetingId === m.id), m, []))
+  return { meetings, tasks: tasks.map(toTask), reviews }
+}
+
+/* ---------- Chi tiết cuộc họp ---------- */
+
+export type MeetingDetailData = {
+  transcript: TranscriptSegment[]
+  reviews: ReviewItem[]
+  minutes: LiveMinutes | null
+  notes: Note[]
+  agenda: AgendaItem[]
+  participants: Participant[]
+}
+
+export async function loadMeetingDetail(meeting: Meeting): Promise<MeetingDetailData> {
+  const meetingId = meeting.id
+  const scope = { meetingId }
+
+  const [versions, info, notes] = await Promise.all([
+    api<{ _id: string; isCurrent: boolean }[]>("/transcript-version/many", { query: { condition: { meetingId } }, ...scope }),
+    api<{ agenda: ApiAgendaItem[]; participants: ApiParticipant[] }>(`/workflow/meetings/${meetingId}/info`),
+    api<ApiNote[]>(`/workflow/meetings/${meetingId}/notes`),
+  ])
+  const current = versions.find((v) => v.isCurrent) ?? versions[0]
+  const [segments, minutesList, batches] = await Promise.all([
+    current
+      ? api<ApiSegment[]>("/transcript-segment/many", { query: { condition: { meetingId, transcriptVersionId: current._id } }, ...scope })
+      : Promise.resolve([]),
+    api<{ currentVersionId: string | null }[]>("/meeting-minutes/many", { query: { condition: { meetingId } }, ...scope }),
+    api<{ _id: string; createdAt: string }[]>("/review-batch/many", { query: { condition: { meetingId } }, ...scope }),
+  ])
+
+  const transcript = toTranscript(segments, meeting)
+
+  // Lô đề xuất mới nhất ứng với lần AI phân tích gần nhất.
+  const batch = [...batches].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
+  const items = batch
+    ? await api<ApiReviewItem[]>("/review-item/many", { query: { condition: { reviewBatchId: batch._id } }, ...scope })
+    : []
+
+  const versionId = minutesList[0]?.currentVersionId
+  const version = versionId ? await api<ApiMinutesVersion>(`/minutes-version/${versionId}`, scope) : null
+
+  return {
+    transcript,
+    reviews: toReviews(items, meeting, transcript),
+    minutes: version ? toMinutes(version, items) : null,
+    notes: notes.map(toNote),
+    agenda: toAgenda(info.agenda),
+    participants: toParticipants(info.participants),
+  }
+}
+
+/* ---------- Tạo cuộc họp, tải bản ghi ---------- */
+
+export type NewMeetingInput = {
+  title: string
+  projectId: string | null
+  /** Giá trị input datetime-local. */
+  when: string
+  sourceType: SourceType
+  meetingUrl?: string
+  participantIds: string[]
+  agenda?: AgendaItem[]
+}
+
+export async function createMeeting(input: NewMeetingInput): Promise<string> {
+  const meeting = await api<{ _id: string }>("/workflow/meetings", {
+    method: "POST",
+    body: {
+      workspaceId: workspaceId(),
+      projectId: input.projectId || undefined,
+      title: input.title,
+      sourceType: input.sourceType,
+      meetingUrl: input.meetingUrl || undefined,
+      scheduledStartAt: new Date(input.when).toISOString(),
+      durationMin: 60,
+      participantIds: input.participantIds.map((id) => toApiUser(id)!),
+      agenda: input.agenda,
+    },
+  })
+  return meeting._id
+}
+
+/** Tải tệp ghi âm lên MinIO rồi xin phiên âm. Trả về id cuộc họp. */
+export async function uploadRecording(file: File, meetingId: string) {
+  const session = getSession()
+  if (!session) throw new Error("Chưa đăng nhập")
+  const form = new FormData()
+  form.append("file", file)
+  form.append("workspaceId", session.workspaceId)
+  form.append("meetingId", meetingId)
+  // Multer chạy sau guard nên phạm vi quyền phải đi qua header (workspace-context.ts).
+  const res = await fetch("/api/media-file/upload", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${session.accessToken}`,
+      "x-workspace-id": session.workspaceId,
+      "x-meeting-id": meetingId,
+    },
+    body: form,
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok || json?.success === false) throw new Error(json?.message ?? `Tải lên lỗi (HTTP ${res.status})`)
+  const media = json.data as { _id: string; bucket: string; objectKey: string }
+
+  await api("/meeting-processing/transcribe", {
+    method: "POST",
+    body: { workspaceId: session.workspaceId, meetingId, bucket: media.bucket, objectKey: media.objectKey, fileId: media._id },
+  })
+  return meetingId
+}
+
+/* ---------- Biên bản ---------- */
+
+/** Bước chuyển trạng thái biên bản → route nghiệp vụ tương ứng. */
+export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: MinutesStatus) {
+  const step =
+    from === "draft" && to === "pending_approval"
+      ? "submit"
+      : from === "pending_approval" && to === "approved"
+        ? "approve"
+        : from === "pending_approval" && to === "draft"
+          ? "reject"
+          : from === "approved" && to === "draft"
+            ? "new-draft"
+            : null
+  if (!step) throw new Error("Bước chuyển trạng thái biên bản không hợp lệ")
+  return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST" })
+}
+
+/* ---------- Đề xuất AI ---------- */
+
+type ReviewEdit = { title?: string; assigneeId?: string | null; deadline?: string | null; priority?: Priority }
+
+const reviewBody = (edit: ReviewEdit) => ({
+  ...(edit.title !== undefined ? { title: edit.title } : {}),
+  ...(edit.assigneeId !== undefined ? { assigneeId: toApiUser(edit.assigneeId) } : {}),
+  ...(edit.deadline !== undefined ? { deadline: dateToIso(edit.deadline) } : {}),
+  ...(edit.priority !== undefined ? { priority: edit.priority } : {}),
+})
+
+export const editReview = (id: string, edit: ReviewEdit) =>
+  api(`/workflow/review-items/${id}`, { method: "PUT", body: reviewBody(edit) })
+
+export const approveReview = (id: string, edit: ReviewEdit) =>
+  api(`/workflow/review-items/${id}/approve`, { method: "POST", body: reviewBody(edit) })
+
+export const rejectReview = (id: string, reason?: string) =>
+  api(`/workflow/review-items/${id}/reject`, { method: "POST", body: { reason } })
+
+/* ---------- Task ---------- */
+
+type TaskPatch = {
+  title?: string
+  status?: TaskStatus
+  blockedReason?: string
+  assigneeId?: string | null
+  deadline?: string | null
+  priority?: Priority
+}
+
+export function updateTask(id: string, patch: TaskPatch) {
+  return api(`/workflow/tasks/${id}`, {
+    method: "PUT",
+    body: {
+      ...(patch.status ? { status: patch.status } : {}),
+      ...(patch.blockedReason ? { blockedReason: patch.blockedReason } : {}),
+      ...reviewBody(patch),
+    },
+  })
+}
+
+export async function loadTaskComments(id: string): Promise<TaskComment[]> {
+  const list = await api<ApiComment[]>(`/workflow/tasks/${id}/comments`)
+  return list.map(toComment)
+}
+
+export const addTaskComment = (id: string, body: string) =>
+  api(`/workflow/tasks/${id}/comments`, { method: "POST", body: { body } })
+
+/* ---------- Ghi chú, người nói ---------- */
+
+export const addNote = (meetingId: string, note: { body: string; type: NoteType; visibility: "shared" | "private"; at: string }) => {
+  const [h, m, s] = note.at.split(":").map(Number)
+  return api(`/workflow/meetings/${meetingId}/notes`, {
+    method: "POST",
+    body: { body: note.body, type: toApiNoteType(note.type), visibility: note.visibility, recordingMs: ((h * 60 + m) * 60 + s) * 1000 || undefined },
+  })
+}
+
+export const toggleNoteInMinutes = (noteId: string) => api(`/workflow/notes/${noteId}/toggle-minutes`, { method: "POST" })
+
+export const assignSpeaker = (meetingId: string, speakerLabel: string, userId: string | null) =>
+  api(`/workflow/meetings/${meetingId}/speakers`, { method: "POST", body: { speakerLabel, userId: toApiUser(userId) } })
+
+/* ---------- Dự án, thành viên ---------- */
+
+export function createProject(input: { name: string; description?: string }) {
+  const session = getSession()
+  return api<{ _id: string }>("/project", {
+    method: "POST",
+    body: {
+      workspaceId: workspaceId(),
+      name: input.name,
+      description: input.description || undefined,
+      status: "active",
+      createdById: session?.userId,
+    },
+  })
+}
+
+export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>
+  api("/workflow/members/invite", { method: "POST", body: { workspaceId: workspaceId(), identifier, role } })

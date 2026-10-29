@@ -9,6 +9,8 @@ import { cn } from "cn"
 import { AuthCard, SocialSignIn } from "@/components/auth/auth-card"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { clearSession } from "@/lib/api/client"
+import { signIn as apiSignIn } from "@/lib/api/live"
 import type { DemoRole } from "@/lib/data/types"
 import { homeFor } from "@/lib/navigation"
 import { createAccess, demoRoles } from "@/lib/permissions"
@@ -19,16 +21,35 @@ export const iconFieldClass =
 
 export function LoginForm() {
   const router = useRouter()
-  const [email, setEmail] = useState("my@meetingmind.vn")
-  const [password, setPassword] = useState("password123")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [pending, setPending] = useState(false)
   const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
   const [role, setRole] = useState<DemoRole>("pm")
 
-  const signIn = (via?: string) => {
-    if (!via && (!email.trim() || !password)) return toast.error("Nhập email và mật khẩu")
+  /** Đăng nhập thật vào core-service. */
+  const signIn = async () => {
+    if (!email.trim() || !password) return toast.error("Nhập tên đăng nhập và mật khẩu")
+    setPending(true)
+    try {
+      const { session, role: realRole } = await apiSignIn(email.trim(), password)
+      writeRoleCookie(realRole)
+      toast.success("Đã đăng nhập", { description: session.workspaceName })
+      router.push(homeFor(createAccess(realRole)))
+    } catch (err) {
+      clearSession()
+      toast.error("Đăng nhập thất bại", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setPending(false)
+    }
+  }
+
+  /** Xem giao diện bằng dữ liệu mẫu, không cần backend. */
+  const viewDemo = (via?: string) => {
+    clearSession()
     writeRoleCookie(role)
-    toast.success(`Đã đăng nhập${via ? ` bằng ${via}` : ""}`, { description: demoRoles[role].label })
+    toast.success(`Đang xem demo${via ? ` (${via})` : ""}`, { description: demoRoles[role].label })
     router.push(homeFor(createAccess(role)))
   }
 
@@ -46,7 +67,7 @@ export function LoginForm() {
         Tên đăng nhập hoặc Email
         <span className={iconFieldClass}>
           <UserRound className="size-4.5" />
-          <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" />
+          <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="admin" />
         </span>
       </label>
       <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
@@ -78,8 +99,12 @@ export function LoginForm() {
         </button>
       </div>
 
+      <Button type="submit" size="xl" disabled={pending}>
+        {pending ? "Đang đăng nhập…" : "Đăng nhập →"}
+      </Button>
+
       <fieldset className="flex flex-col gap-1.5">
-        <legend className="mb-1.5 text-[12.5px] font-semibold text-muted-foreground">Xem demo với vai trò</legend>
+        <legend className="mb-1.5 text-[12.5px] font-semibold text-muted-foreground">Hoặc xem demo dữ liệu mẫu với vai trò</legend>
         <div className="flex flex-wrap gap-1.5">
           {(Object.keys(demoRoles) as DemoRole[]).map((key) => (
             <label
@@ -96,10 +121,10 @@ export function LoginForm() {
         </div>
       </fieldset>
 
-      <Button type="submit" size="xl">
-        Đăng nhập →
+      <Button type="button" variant="outline" onClick={() => viewDemo()}>
+        Xem demo
       </Button>
-      <SocialSignIn onSelect={signIn} />
+      <SocialSignIn onSelect={viewDemo} />
     </AuthCard>
   )
 }

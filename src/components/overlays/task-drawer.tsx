@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { Paperclip } from "lucide-react"
 import { toast } from "sonner"
@@ -15,9 +15,10 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
 import { getPerson } from "@/lib/data/people"
-import { getProject, projectPm } from "@/lib/data/projects"
+import { getProject, personalProject, projectPm } from "@/lib/data/projects"
 import { priorityMeta, taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
-import type { ActionItem, Priority, TaskStatus } from "@/lib/data/types"
+import type { ActionItem, Priority, Project, TaskStatus } from "@/lib/data/types"
+import { workspaceMembers } from "@/lib/data/workspace"
 import { shortDate } from "@/lib/format"
 import { isOverdue } from "@/lib/risks"
 
@@ -34,10 +35,31 @@ export function TaskDrawer() {
   )
 }
 
+/**
+ * Task của cuộc họp không thuộc dự án (chỉ có ở dữ liệu backend): giao cho
+ * thành viên workspace, không có PM dự án.
+ */
+function standaloneProject(): Project {
+  return {
+    id: "",
+    name: personalProject.name,
+    key: personalProject.key,
+    status: "active",
+    color: personalProject.color,
+    members: workspaceMembers.filter((m) => m.status === "active").map((m) => ({ userId: m.userId, role: "MEMBER" as const })),
+    minutesTemplate: "",
+  }
+}
+
 function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }) {
-  const { access, meetings, patchTask, addComment } = useWorkspace()
+  const { access, meetings, patchTask, addComment, loadTask } = useWorkspace()
   const meeting = meetings.find((m) => m.id === task.meetingId)
-  const project = getProject(task.projectId)!
+  const project = getProject(task.projectId) ?? standaloneProject()
+
+  // Bình luận thật nạp khi mở drawer (chế độ demo không làm gì).
+  useEffect(() => {
+    void loadTask(task.id)
+  }, [task.id, loadTask])
   const canStatus = access.canUpdateTaskStatus(task)
   const canPlan = access.canPlanTask(task)
   const canSeeSource = !!meeting && access.canViewMeeting(meeting)

@@ -15,13 +15,36 @@ Bám theo:
 
 ```bash
 npm install
-npm run dev      # http://localhost:3000 → /login
+npm run dev      # http://localhost:3001 → /login (3000 là api-gateway)
 npm run build
 npm run lint
 ```
 
-Ở màn đăng nhập, chọn **"Xem demo với vai trò"** rồi bấm Đăng nhập. Đổi vai trò bất kỳ lúc nào ở menu người dùng
-(góc dưới sidebar). Vai trò được lưu trong cookie `mm_role`.
+## Nối backend
+
+FE gọi `/api/...`, Next chuyển tiếp tới core-service (`next.config.ts`, mặc định `http://localhost:3010`,
+đổi bằng biến `MM_API_URL`). Cần chạy `docker compose up` ở thư mục gốc `meetingmind/` trước.
+
+Có phiên đăng nhập (`localStorage` `mm_session`) thì dùng dữ liệu thật, không có thì chạy bản demo như cũ
+(nút **Xem demo** ở màn đăng nhập). Toàn bộ lời gọi API nằm ở `src/lib/api/live.ts`, chuyển đổi dữ liệu ở
+`src/lib/api/adapters.ts`; người đang đăng nhập mang id `ME` để các phép so quyền trong giao diện giữ nguyên.
+
+| Màn hình / thao tác | API |
+| --- | --- |
+| Đăng nhập · đăng ký (tạo workspace) · đổi mật khẩu | `/auth/login`, `/auth/register`, `POST /workspace`, `PUT /user/me/password` |
+| Danh sách cuộc họp, dự án, người, task, đề xuất | `GET /me/meetings · projects · members · tasks · review-items` |
+| Tạo cuộc họp (agenda, người tham dự) | `POST /workflow/meetings` |
+| Tải tệp ghi âm → phiên âm | `POST /media-file/upload` → `POST /meeting-processing/transcribe` |
+| Chi tiết: thông tin, transcript, ghi chú, biên bản | `/workflow/meetings/:id/info · notes`, `/transcript-*`, `/minutes-version` |
+| Gửi duyệt / duyệt / trả về / mở nháp mới biên bản | `POST /workflow/meetings/:id/minutes/{submit,approve,reject,new-draft}` |
+| Duyệt / loại / sửa đề xuất AI (duyệt sinh task) | `POST /workflow/review-items/:id/{approve,reject}`, `PUT /workflow/review-items/:id` |
+| Task: đổi trạng thái, giao người, hạn, bình luận | `PUT /workflow/tasks/:id`, `/workflow/tasks/:id/comments` |
+| Gắn tên người nói · ghi chú "Dùng cho biên bản" | `POST /workflow/meetings/:id/speakers`, `POST /workflow/notes/:id/toggle-minutes` |
+| Dự án mới · thêm thành viên (tài khoản đã có) | `POST /project`, `POST /workflow/members/invite` |
+
+**Còn dữ liệu mẫu** (backend chưa có API): tri thức/hỏi đáp AI, mẫu giọng, mẫu biên bản, tích hợp Jira,
+lưu trữ, nhật ký workspace, tài liệu đính kèm cuộc họp, ghi âm trực tiếp trên web, mời bot vào họp,
+sửa hồ sơ, mời khách theo cuộc họp, trạng thái đề xuất "cần làm rõ"/"gộp".
 
 ## Vai trò demo
 

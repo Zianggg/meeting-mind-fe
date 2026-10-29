@@ -29,6 +29,7 @@ import {
   workspaceRoleMeta,
   type VoiceSampleStatus,
 } from "@/lib/data/workspace"
+import * as live from "@/lib/api/live"
 import { shortDate } from "@/lib/format"
 import { demoRoles } from "@/lib/permissions"
 import { matchesSearch } from "@/lib/text"
@@ -47,11 +48,13 @@ const formGrid = "grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4"
 /* ---------- Tài khoản ---------- */
 
 export function AccountSettings() {
-  const { role } = useWorkspace()
+  const { role, isLive } = useWorkspace()
   const me = getPerson(ME)
+  // Backend chưa có route tự sửa hồ sơ (PUT /user/:id chỉ dành cho SUPER_ADMIN).
+  const save = () => (isLive ? toast.info("Chưa sửa được hồ sơ", { description: "Backend chưa có API tự sửa hồ sơ." }) : toast.success("Đã lưu"))
   return (
     <>
-      <PageHeader title="Tài khoản" actions={<Button onClick={() => toast.success("Đã lưu")}>Lưu</Button>} />
+      <PageHeader title="Tài khoản" actions={<Button onClick={save}>Lưu</Button>} />
       <Panel>
         <PanelBody className={formGrid}>
           <Field label="Họ tên">
@@ -83,7 +86,54 @@ export function AccountSettings() {
           Mẫu giọng là dữ liệu nhạy cảm: chỉ dùng để gợi ý người nói, bạn có thể xóa bất cứ lúc nào.
         </p>
       </Panel>
+      {isLive && <PasswordPanel />}
     </>
+  )
+}
+
+function PasswordPanel() {
+  const [oldPass, setOldPass] = useState("")
+  const [newPass, setNewPass] = useState("")
+  const [confirm, setConfirm] = useState("")
+  const [pending, setPending] = useState(false)
+
+  const submit = () => {
+    if (!oldPass || !newPass) return toast.error("Nhập mật khẩu hiện tại và mật khẩu mới")
+    if (newPass.length < 8) return toast.error("Mật khẩu mới cần ít nhất 8 ký tự")
+    if (newPass !== confirm) return toast.error("Mật khẩu nhập lại chưa khớp")
+    setPending(true)
+    live
+      .changePassword(oldPass, newPass)
+      .then(() => {
+        toast.success("Đã đổi mật khẩu")
+        setOldPass("")
+        setNewPass("")
+        setConfirm("")
+      })
+      .catch((err) => toast.error("Không đổi được mật khẩu", { description: err instanceof Error ? err.message : String(err) }))
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <Panel className="mt-4.5">
+      <PanelHeader title="Đổi mật khẩu" />
+      <PanelBody className={formGrid}>
+        <Field label="Mật khẩu hiện tại">
+          <Input type="password" autoComplete="current-password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} />
+        </Field>
+        <Field label="Mật khẩu mới">
+          <Input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+        </Field>
+        <Field label="Nhập lại mật khẩu mới">
+          <Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+        </Field>
+        <Field label=" ">
+          <Button onClick={submit} disabled={pending}>
+            {pending ? "Đang đổi…" : "Đổi mật khẩu"}
+          </Button>
+        </Field>
+      </PanelBody>
+    </Panel>
   )
 }
 

@@ -20,6 +20,7 @@ import { ME, getPerson } from "@/lib/data/people"
 import type { DemoRole } from "@/lib/data/types"
 import { homeFor } from "@/lib/navigation"
 import { createAccess, demoRoles } from "@/lib/permissions"
+import { clearSession, getSession } from "@/lib/api/client"
 import { writeRoleCookie } from "@/lib/session"
 
 const themes = [
@@ -30,7 +31,7 @@ const themes = [
 
 export function UserMenu() {
   const router = useRouter()
-  const { role, setRole } = useWorkspace()
+  const { role, setRole, isLive } = useWorkspace()
   const { theme, setTheme } = useTheme()
   const me = getPerson(ME)
   const current = demoRoles[role]
@@ -54,16 +55,21 @@ export function UserMenu() {
             </span>
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-sm font-bold text-foreground">{me.name}</span>
-              <span className="block truncate text-xs font-semibold text-primary-text">{current.label}</span>
+              <span className="block truncate text-xs font-semibold text-primary-text">
+                {isLive ? (getSession()?.workspaceName ?? current.label) : current.label}
+              </span>
             </span>
             <ChevronUp className="size-3.5 text-faint" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-64 p-1.5">
-          <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">
-            Xem với vai trò
-          </DropdownMenuLabel>
-          {(Object.keys(demoRoles) as DemoRole[]).map((key) => {
+          {/* Đổi vai trò chỉ có nghĩa với dữ liệu mẫu; tài khoản thật lấy quyền từ backend. */}
+          {!isLive && (
+            <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">
+              Xem với vai trò
+            </DropdownMenuLabel>
+          )}
+          {!isLive && (Object.keys(demoRoles) as DemoRole[]).map((key) => {
             const r = demoRoles[key]
             return (
               <DropdownMenuItem
@@ -82,7 +88,7 @@ export function UserMenu() {
               </DropdownMenuItem>
             )
           })}
-          <DropdownMenuSeparator />
+          {!isLive && <DropdownMenuSeparator />}
           <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">Giao diện</DropdownMenuLabel>
           <div className="grid grid-cols-3 gap-1 px-1 pb-1">
             {themes.map((t) => (
@@ -111,6 +117,7 @@ export function UserMenu() {
             variant="destructive"
             onSelect={() => {
               writeRoleCookie(null)
+              clearSession()
               router.push("/login")
             }}
           >

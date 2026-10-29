@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { useViews } from "@/hooks/use-views"
+import * as live from "@/lib/api/live"
 import { DEMO_TODAY, MAX_UPLOAD_MINUTES } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
 import { getProject, projects } from "@/lib/data/projects"
@@ -45,8 +46,9 @@ function ProjectOptions() {
 
 export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   const router = useRouter()
-  const { addMeeting } = useWorkspace()
+  const { addMeeting, isLive, reloadWorkspace } = useWorkspace()
   const creatable = useCreatableProjects()
+  const [pending, setPending] = useState(false)
   const [title, setTitle] = useState("Sprint review")
   const [projectId, setProjectId] = useState(creatable[0]?.id ?? "")
   const [when, setWhen] = useState("2026-10-19T09:00")
@@ -60,6 +62,29 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")
     if (mode === "meeting_link" && !link.trim()) return toast.error("Dán link Google Meet để bot vào họp")
+    if (isLive) {
+      setPending(true)
+      live
+        .createMeeting({
+          title: title.trim(),
+          projectId: projectId || null,
+          when,
+          sourceType: mode,
+          meetingUrl: link.trim(),
+          participantIds: people,
+        })
+        .then(async (id) => {
+          await reloadWorkspace()
+          toast.success("Đã tạo cuộc họp", {
+            description: mode === "meeting_link" ? "Bot chưa tự vào họp: dùng extension MeetingMind để ghi phụ đề." : undefined,
+          })
+          onClose()
+          router.push(`/meetings/${id}`)
+        })
+        .catch((err) => toast.error("Không tạo được cuộc họp", { description: err instanceof Error ? err.message : String(err) }))
+        .finally(() => setPending(false))
+      return
+    }
     const meeting: Meeting = {
       id: `m-new-${Date.now()}`,
       title: title.trim(),
@@ -91,7 +116,9 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button onClick={submit}>Tạo cuộc họp</Button>
+          <Button onClick={submit} disabled={pending}>
+            {pending ? "Đang tạo…" : "Tạo cuộc họp"}
+          </Button>
         </>
       }
     >
@@ -170,8 +197,9 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
 
 export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClose: Close }) {
   const router = useRouter()
-  const { addMeeting, patchMeeting } = useWorkspace()
+  const { addMeeting, patchMeeting, isLive, reloadWorkspace } = useWorkspace()
   const { meetings } = useViews()
+  const [pending, setPending] = useState(false)
   const fileId = useId()
   const [file, setFile] = useState<File | null>(null)
   const [target, setTarget] = useState(meetingId ?? "")
@@ -181,6 +209,36 @@ export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClo
 
   const submit = () => {
     if (!file) return toast.error("Chọn tệp ghi âm trước khi tải lên")
+    if (isLive) {
+      setPending(true)
+      const run = async () => {
+        const id =
+          target ||
+          (await live.createMeeting({
+            title: file.name.replace(/\.[^.]+$/, ""),
+            projectId: projectId || null,
+            when,
+            sourceType: "upload",
+            participantIds: [ME],
+          }))
+        await live.uploadRecording(file, id)
+        await reloadWorkspace()
+        return id
+      }
+      toast.promise(run(), {
+        loading: "Đang tải lên…",
+        success: () => {
+          onClose()
+          router.push("/meetings/processing")
+          return "Đã tải lên, đang phiên âm và phân tích"
+        },
+        error: (err) => {
+          setPending(false)
+          return `Tải lên không thành công: ${err instanceof Error ? err.message : String(err)}`
+        },
+      })
+      return
+    }
     const processing = { step: 0 as const, pct: 5, source: `${file.name.split(".").pop()?.toUpperCase()} · ${(file.size / 1e6).toFixed(1)} MB` }
     if (target) {
       patchMeeting(target, { phase: "processing", processing, error: undefined })
@@ -216,7 +274,9 @@ export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClo
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button onClick={submit}>Tải lên</Button>
+          <Button onClick={submit} disabled={pending}>
+            {pending ? "Đang tải lên…" : "Tải lên"}
+          </Button>
         </>
       }
     >
@@ -265,7 +325,7 @@ export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClo
 /* ---------- Mời bot (giai đoạn Tiếp theo — ARCHITECTURE §8) ---------- */
 
 export function BotDialog({ onClose }: { onClose: Close }) {
-  const { addMeeting } = useWorkspace()
+  const { addMeeting, isLive } = useWorkspace()
   const { meetings } = useViews()
   const [tab, setTab] = useState<"cal" | "link">("cal")
   const events = meetings
@@ -278,6 +338,13 @@ export function BotDialog({ onClose }: { onClose: Close }) {
   const [joinAt, setJoinAt] = useState("on_time")
 
   const submit = () => {
+    // Backend có bảng bot_sessions nhưng chưa có luồng điều khiển bot-worker.
+    if (isLive) {
+      toast.info("Bot chưa vào họp tự động được", {
+        description: "Dùng extension MeetingMind trong tab Google Meet để ghi phụ đề cuộc họp.",
+      })
+      return onClose()
+    }
     if (tab === "link") {
       if (!/^https:\/\/meet\.google\.com\/\S+/.test(link.trim())) return toast.error("Link Google Meet chưa đúng định dạng")
       addMeeting({

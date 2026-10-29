@@ -9,10 +9,16 @@ import { AuthCard, SocialSignIn } from "@/components/auth/auth-card"
 import { iconFieldClass } from "@/components/auth/login-form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { clearSession } from "@/lib/api/client"
+import { register } from "@/lib/api/live"
+import { homeFor } from "@/lib/navigation"
+import { createAccess } from "@/lib/permissions"
+import { writeRoleCookie } from "@/lib/session"
 
 export function RegisterForm() {
   const router = useRouter()
   const [agreed, setAgreed] = useState(false)
+  const [pending, setPending] = useState(false)
 
   return (
     <AuthCard
@@ -25,8 +31,23 @@ export function RegisterForm() {
         if (!data.get("name") || !data.get("email") || !data.get("password")) return toast.error("Điền đủ các trường")
         if (String(data.get("password")).length < 8) return toast.error("Mật khẩu cần ít nhất 8 ký tự")
         if (!agreed) return toast.error("Cần đồng ý điều khoản và chính sách dữ liệu")
-        toast.success("Đã tạo tài khoản", { description: "Đăng nhập để vào workspace của bạn" })
-        router.push("/login")
+        setPending(true)
+        register({
+          fullname: String(data.get("name")),
+          email: String(data.get("email")),
+          password: String(data.get("password")),
+          workspace: String(data.get("workspace") ?? ""),
+        })
+          .then(({ session, role }) => {
+            writeRoleCookie(role)
+            toast.success("Đã tạo tài khoản", { description: session.workspaceName })
+            router.push(homeFor(createAccess(role)))
+          })
+          .catch((err) => {
+            clearSession()
+            toast.error("Không tạo được tài khoản", { description: err instanceof Error ? err.message : String(err) })
+          })
+          .finally(() => setPending(false))
       }}
     >
       {[
@@ -47,8 +68,8 @@ export function RegisterForm() {
         <Checkbox checked={agreed} onCheckedChange={(c) => setAgreed(!!c)} className="mt-0.5" />
         Tôi đồng ý với điều khoản sử dụng và chính sách lưu trữ bản ghi.
       </label>
-      <Button type="submit" size="xl">
-        Tạo tài khoản →
+      <Button type="submit" size="xl" disabled={pending}>
+        {pending ? "Đang tạo…" : "Tạo tài khoản →"}
       </Button>
       <SocialSignIn onSelect={(p) => toast(`Tiếp tục với ${p}`)} />
     </AuthCard>

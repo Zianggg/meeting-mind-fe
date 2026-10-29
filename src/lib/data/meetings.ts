@@ -8,8 +8,16 @@ import type {
   TranscriptSegment,
 } from "@/lib/data/types"
 
-/** Ngày "hôm nay" cố định của bộ dữ liệu demo. */
-export const DEMO_TODAY = "2026-10-08"
+/**
+ * Ngày "hôm nay": cố định cho bộ dữ liệu demo, đổi sang ngày thật khi nạp dữ
+ * liệu backend (`loadWorkspace` trong live.ts). Trang chỉ render sau khi đã biết chế
+ * độ nên mọi component đọc đúng giá trị.
+ */
+export let DEMO_TODAY = "2026-10-08"
+
+export function setToday(iso: string) {
+  DEMO_TODAY = iso
+}
 
 /** Người đầu tiên là chủ trì, người thứ hai (nếu có) là thư ký. */
 function roster(host: string, secretary: string | null, ...rest: string[]): Participant[] {

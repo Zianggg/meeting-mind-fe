@@ -62,6 +62,8 @@ export function createAccess(role: DemoRole) {
     projectId ? isAdmin || projectRole(projectId) === "PM" : false
 
   const canViewMeeting = (meeting: Meeting) => {
+    // Danh sách từ backend đã lọc theo quyền thật; không xét lại bằng dữ liệu mẫu.
+    if (meeting.serverChecked) return true
     if (isGuest) return false
     // Meeting cá nhân: chỉ người tạo xem được, kể cả Admin (§13.4).
     if (meeting.visibility === "private" || !meeting.projectId) return meeting.createdById === ME
@@ -80,12 +82,20 @@ export function createAccess(role: DemoRole) {
   const canEditTranscript = (meeting: Meeting) =>
     canManageMeeting(meeting) || (meeting.createdById === ME && canViewMeeting(meeting))
 
+  /**
+   * Task của cuộc họp không thuộc dự án (chỉ có ở dữ liệu backend): giao diện
+   * không đủ thông tin quyền theo cuộc họp, để backend quyết định khi gọi.
+   */
+  const standaloneTask = (task: ActionItem) => !!task.serverChecked && !task.projectId
+
   /** Cập nhật trạng thái: PM/Admin hoặc assignee (§13.6). */
   const canUpdateTaskStatus = (task: ActionItem) =>
-    canManageProject(task.projectId) || (task.assigneeId === ME && projectRole(task.projectId) === "MEMBER")
+    standaloneTask(task) ||
+    canManageProject(task.projectId) ||
+    (task.assigneeId === ME && projectRole(task.projectId) === "MEMBER")
 
   /** Gán người, đổi deadline/priority: chỉ PM/Admin. */
-  const canPlanTask = (task: ActionItem) => canManageProject(task.projectId)
+  const canPlanTask = (task: ActionItem) => standaloneTask(task) || canManageProject(task.projectId)
 
   const visibleProjectIds = projects.filter((p) => canViewProject(p.id)).map((p) => p.id)
   const managedProjectIds = projects.filter((p) => canManageProject(p.id)).map((p) => p.id)

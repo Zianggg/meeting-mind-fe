@@ -20,7 +20,8 @@ export function useViews() {
   return useMemo(() => {
     const meetings = ws.meetings.filter(access.canViewMeeting)
     const meetingById = new Map(ws.meetings.map((m) => [m.id, m]))
-    const tasks = ws.tasks.filter((t) => access.canViewProject(t.projectId))
+    // Task từ backend đã được lọc theo quyền ở server.
+    const tasks = ws.tasks.filter((t) => t.serverChecked || access.canViewProject(t.projectId))
     const myTasks = tasks.filter((t) => t.assigneeId === ME)
     const openTasks = tasks.filter((t) => t.status !== "done")
 

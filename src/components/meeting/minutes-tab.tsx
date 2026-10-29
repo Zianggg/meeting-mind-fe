@@ -13,6 +13,7 @@ import { Panel, PanelHeader } from "@/components/shared/panel"
 import { Button } from "@/components/ui/button"
 import { ME, getPerson } from "@/lib/data/people"
 import { getProject } from "@/lib/data/projects"
+import type { LiveMinutes } from "@/lib/api/adapters"
 import type { Meeting, MinutesStatus } from "@/lib/data/types"
 import { shortDate } from "@/lib/format"
 
@@ -33,7 +34,8 @@ const p = "leading-7"
 const ul = "my-1.5 list-disc pl-5 leading-7"
 
 export function MinutesTab({ meeting }: { meeting: Meeting }) {
-  const { access, setMinutesStatus } = useWorkspace()
+  const { access, setMinutesStatus, minutes } = useWorkspace()
+  const live = minutes[meeting.id]
   const { openDialog } = useUi()
   const status = meeting.minutesStatus
 
@@ -114,7 +116,13 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
               <span className="font-bold text-primary-text">▍Người sửa</span>
               <span>Biên bản đã duyệt không sửa trực tiếp — mở bản nháp mới để thay đổi.</span>
             </div>
-            {meeting.id === "m-9" ? <SprintReviewMinutes /> : <GenericMinutes meeting={meeting} />}
+            {live ? (
+              <BackendMinutes minutes={live} />
+            ) : meeting.id === "m-9" ? (
+              <SprintReviewMinutes />
+            ) : (
+              <GenericMinutes meeting={meeting} />
+            )}
             <AllowedNotes meetingId={meeting.id} />
           </article>
         </Panel>
@@ -228,6 +236,31 @@ function SprintReviewMinutes() {
       </ul>
       <h3 className={h3}>Bước tiếp theo</h3>
       <p className={p}>Chuyển task tồn vào Sprint review 12/10.</p>
+    </>
+  )
+}
+
+/** Biên bản AI sinh ra, lấy từ phiên bản hiện tại của backend. */
+function BackendMinutes({ minutes }: { minutes: LiveMinutes }) {
+  return (
+    <>
+      <h3 className={h3}>
+        Tóm tắt <AiMark />
+      </h3>
+      <p className={p}>{minutes.summary || "AI chưa tóm tắt được nội dung."}</p>
+      <h3 className={h3}>
+        Quyết định <AiMark />
+      </h3>
+      <ul className={ul}>
+        {minutes.decisions.length ? minutes.decisions.map((d) => <li key={d}>{d}</li>) : <li>Không có</li>}
+      </ul>
+      <h3 className={h3}>
+        Vấn đề còn mở <AiMark />
+      </h3>
+      <ul className={ul}>
+        {minutes.openIssues.length ? minutes.openIssues.map((o) => <li key={o}>{o}</li>) : <li>Không có</li>}
+      </ul>
+      <p className="mt-4 text-[12.5px] text-muted-foreground">Phiên bản {minutes.versionNo}</p>
     </>
   )
 }

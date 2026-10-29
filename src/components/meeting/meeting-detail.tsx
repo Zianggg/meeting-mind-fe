@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
@@ -28,8 +28,14 @@ export type MeetingTab = "overview" | "transcript" | "notes" | "minutes" | "task
 const tabCount = "rounded-full px-1.75 text-[11px]"
 
 export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: MeetingTab }) {
-  const { access, meetings, reviews, tasks } = useWorkspace()
+  const { access, meetings, reviews, tasks, loadMeeting } = useWorkspace()
   const meeting = meetings.find((m) => m.id === id)
+
+  // Cuộc họp lấy từ backend: nạp transcript, đề xuất AI, biên bản khi mở.
+  useEffect(() => {
+    if (meeting) loadMeeting(meeting)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp lại khi đổi cuộc họp
+  }, [meeting?.id, loadMeeting])
   const notes = useVisibleNotes(id)
   const upcoming = meeting?.phase === "scheduled" || meeting?.phase === "bot_scheduled"
   const [tab, setTab] = useState<MeetingTab>(initialTab ?? (upcoming ? "overview" : "transcript"))

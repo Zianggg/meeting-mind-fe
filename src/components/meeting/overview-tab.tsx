@@ -16,13 +16,15 @@ import { disciplineLabel, getProject } from "@/lib/data/projects"
 import type { Meeting } from "@/lib/data/types"
 
 export function OverviewTab({ meeting }: { meeting: Meeting }) {
-  const { access, tasks } = useWorkspace()
+  const { access, tasks, agendas } = useWorkspace()
   const { openTask, openDialog } = useUi()
-  const agenda = agendaByMeeting[meeting.id] ?? defaultAgenda
+  // Cuộc họp thật: agenda từ backend (có thể trống); bản demo dùng agenda dựng sẵn.
+  const agenda = meeting.serverChecked ? (agendas[meeting.id] ?? []) : (agendaByMeeting[meeting.id] ?? defaultAgenda)
   const carried = tasks
     .filter((t) => t.projectId === meeting.projectId && t.status !== "done" && t.meetingId !== meeting.id)
     .slice(0, 4)
-  const docs = documentsByMeeting[meeting.id] ?? [`Agenda ${meeting.title}.docx`]
+  // Backend chưa có tài liệu đính kèm cuộc họp.
+  const docs = meeting.serverChecked ? [] : (documentsByMeeting[meeting.id] ?? [`Agenda ${meeting.title}.docx`])
   const project = getProject(meeting.projectId)
 
   return (
@@ -38,7 +40,7 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
           </PanelHeader>
           <RowList>
             {agenda.map((a, i) => (
-              <div key={a.title} className={rowClass}>
+              <div key={`${i}-${a.title}`} className={rowClass}>
                 <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary-soft text-[13px] font-bold text-primary-text">
                   {i + 1}
                 </span>
@@ -46,6 +48,7 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
                 <span className="font-mono text-xs text-muted-foreground">{a.plannedMinutes} phút</span>
               </div>
             ))}
+            {agenda.length === 0 && <p className="px-4.5 py-3 text-muted-foreground">Chưa có agenda</p>}
           </RowList>
         </Panel>
         <Panel>
@@ -98,6 +101,7 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
                 </Button>
               </div>
             ))}
+            {docs.length === 0 && <p className="px-4.5 py-3 text-muted-foreground">Chưa có tài liệu</p>}
           </RowList>
         </Panel>
       </div>

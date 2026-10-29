@@ -93,6 +93,8 @@ export type Meeting = {
   minutesStatus?: MinutesStatus
   error?: string
   processing?: { step: 0 | 1 | 2; pct: number; source: string }
+  /** Lấy từ backend: danh sách đã được lọc theo quyền ở server. */
+  serverChecked?: boolean
 }
 
 export type AgendaItem = { title: string; plannedMinutes: number }
@@ -108,6 +110,8 @@ export type TranscriptSegment = {
   at: string
   text: string
   tag?: "idea" | "task" | "decision" | "unclear"
+  /** Nhãn người nói gốc ở backend, dùng khi gắn tên. */
+  rawLabel?: string
 }
 
 export type NoteType = "info" | "decision" | "action" | "question" | "idea" | "clarify" | "mark"
@@ -148,6 +152,8 @@ export type ActionItem = {
   externalKey?: string
   comments: TaskComment[]
   files: string[]
+  /** Lấy từ backend: đã được lọc theo quyền ở server. */
+  serverChecked?: boolean
 }
 
 export type ReviewStatus = "pending" | "needs_clarification" | "approved" | "rejected" | "merged"
