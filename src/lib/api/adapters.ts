@@ -1,6 +1,7 @@
 import { ME, people } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
-import { workspaceMembers } from "@/lib/data/workspace"
+import { DEMO_TODAY, setToday } from "@/lib/data/meetings"
+import { integrations, syncHistory, workspaceMembers } from "@/lib/data/workspace"
 import type {
   ActionItem,
   AgendaItem,
@@ -141,6 +142,31 @@ export type LiveMinutes = {
 
 let currentUserId = ""
 
+/**
+ * Bản chụp dữ liệu mẫu lúc nạp module. Chế độ live ghi đè các bảng dùng chung
+ * này trong bộ nhớ trình duyệt; đăng xuất rồi "Xem demo" không tải lại trang
+ * nên phải khôi phục, không thì demo hiện người và ngày của tài khoản thật.
+ */
+const demoSnapshot = structuredClone({ people, projects, workspaceMembers, integrations, syncHistory, today: DEMO_TODAY })
+
+export function restoreDemoData() {
+  currentUserId = ""
+  const copy = structuredClone(demoSnapshot)
+  for (const id of Object.keys(people)) delete people[id]
+  Object.assign(people, copy.people)
+  projects.splice(0, projects.length, ...copy.projects)
+  workspaceMembers.splice(0, workspaceMembers.length, ...copy.workspaceMembers)
+  integrations.splice(0, integrations.length, ...copy.integrations)
+  syncHistory.splice(0, syncHistory.length, ...copy.syncHistory)
+  setToday(copy.today)
+}
+
+/** Backend chưa có tích hợp nào: bỏ danh sách mẫu khi dùng dữ liệu thật. */
+export function clearDemoOnlyData() {
+  integrations.splice(0, integrations.length)
+  syncHistory.splice(0, syncHistory.length)
+}
+
 const tones = [
   "bg-[#D8F2E7] text-[#1D7D59]",
   "bg-[#FDE1E4] text-[#B3363F]",
@@ -217,8 +243,7 @@ const sourceTypes: Record<string, SourceType> = {
   in_person: "in_person",
   meeting_link: "meeting_link",
   upload: "upload",
-  // Extension đọc phụ đề Meet: giao diện chưa có loại riêng, gần nhất là họp qua link.
-  live_caption: "meeting_link",
+  live_caption: "live_caption",
 }
 
 export function toMeeting(m: ApiMeeting): Meeting {
@@ -240,9 +265,11 @@ export function toMeeting(m: ApiMeeting): Meeting {
     minutesStatus: m.minutesStatus,
     error: m.phase === "failed" ? (m.latestJob?.error ?? "Xử lý thất bại") : undefined,
     processing:
-      m.phase === "processing"
-        ? { step: m.status === "in_progress" ? 0 : 2, pct: m.status === "in_progress" ? 50 : 0, source: m.status === "in_progress" ? "Đang họp" : "Đang phân tích" }
-        : undefined,
+      m.phase !== "processing"
+        ? undefined
+        : m.status === "in_progress"
+          ? { step: 0, pct: 0, source: "Đang họp", label: "Đang họp" }
+          : { step: 2, pct: 0, source: "Đang phân tích", label: "Đang phân tích" },
     serverChecked: true,
   }
 }

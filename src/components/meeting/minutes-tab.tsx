@@ -128,33 +128,49 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
         </Panel>
         <Panel>
           <PanelHeader title="Phiên bản" />
-          <ul className="divide-y text-[13px]">
-            <li className="flex items-center gap-2.5 px-4.5 py-3">
-              <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_var(--primary-soft)]" />
-              <b className="flex-1">
-                v{meeting.id === "m-9" ? 3 : 2} · {steps[index].label}
-              </b>
-              <span className="text-muted-foreground">08/10</span>
-            </li>
-            {meeting.id === "m-9" && (
+          {live ? (
+            <ul className="divide-y text-[13px]">
+              <li className="flex items-center gap-2.5 px-4.5 py-3">
+                <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_var(--primary-soft)]" />
+                <b className="flex-1">
+                  v{live.versionNo} · {steps[index].label}
+                </b>
+              </li>
+              {live.versionNo > 1 && (
+                <li className="px-4.5 py-3 text-muted-foreground">
+                  Còn {live.versionNo - 1} phiên bản trước, chưa xem được từ giao diện.
+                </li>
+              )}
+            </ul>
+          ) : (
+            <ul className="divide-y text-[13px]">
+              <li className="flex items-center gap-2.5 px-4.5 py-3">
+                <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_var(--primary-soft)]" />
+                <b className="flex-1">
+                  v{meeting.id === "m-9" ? 3 : 2} · {steps[index].label}
+                </b>
+                <span className="text-muted-foreground">08/10</span>
+              </li>
+              {meeting.id === "m-9" && (
+                <li className="flex items-center gap-2.5 px-4.5 py-3">
+                  <span className="size-2.5 rounded-full bg-input" />
+                  <b className="flex-1">v2 · Đã duyệt</b>
+                  <Button variant="ghost" size="sm">
+                    Xem
+                  </Button>
+                </li>
+              )}
               <li className="flex items-center gap-2.5 px-4.5 py-3">
                 <span className="size-2.5 rounded-full bg-input" />
-                <b className="flex-1">v2 · Đã duyệt</b>
-                <Button variant="ghost" size="sm">
-                  Xem
-                </Button>
+                <b className="flex-1">v1 · AI tạo</b>
+                {canApprove && (
+                  <Button variant="ghost" size="sm" onClick={() => toast("Đã khôi phục v1 thành bản nháp mới")}>
+                    Khôi phục
+                  </Button>
+                )}
               </li>
-            )}
-            <li className="flex items-center gap-2.5 px-4.5 py-3">
-              <span className="size-2.5 rounded-full bg-input" />
-              <b className="flex-1">v1 · AI tạo</b>
-              {canApprove && (
-                <Button variant="ghost" size="sm" onClick={() => toast("Đã khôi phục v1 thành bản nháp mới")}>
-                  Khôi phục
-                </Button>
-              )}
-            </li>
-          </ul>
+            </ul>
+          )}
         </Panel>
       </div>
     </>

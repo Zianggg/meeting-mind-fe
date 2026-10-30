@@ -169,7 +169,7 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
                 disabled={id === ME}
                 onCheckedChange={(c) => setPeople(c ? [...people, id] : people.filter((p) => p !== id))}
               />
-              {id === ME ? "My (chủ trì)" : getPerson(id).name}
+              {id === ME ? `${getPerson(ME).name} (chủ trì)` : getPerson(id).name}
             </label>
           ))}
         </div>

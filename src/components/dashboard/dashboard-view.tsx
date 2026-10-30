@@ -31,7 +31,7 @@ export function DashboardView() {
 
   const summary =
     role === "admin"
-      ? [`${workspaceMembers.length - 1} thành viên`, `${projects.length} dự án`, `${v.pendingVoice.length} mẫu giọng chờ xác nhận`]
+      ? [`${workspaceMembers.filter((m) => m.role !== "GUEST").length} thành viên`, `${projects.length} dự án`, `${v.pendingVoice.length} mẫu giọng chờ xác nhận`]
       : role === "member"
         ? [`${v.myTasks.filter((t) => t.status !== "done").length} việc đang mở`, `${v.myTasks.filter(isOverdue).length} quá hạn`]
         : [
@@ -246,7 +246,7 @@ function AdminBlocks({ audit }: { audit: ReturnType<typeof useWorkspace>["audit"
   return (
     <>
       <div className={grid4}>
-        <KpiCard label="Thành viên" value={workspaceMembers.length - 1} icon={Users} />
+        <KpiCard label="Thành viên" value={workspaceMembers.filter((m) => m.role !== "GUEST").length} icon={Users} />
         <KpiCard label="Dự án" value={projects.length} icon={Folder} tone="ok" />
         <KpiCard label="Cuộc họp tháng 10" value={v.meetings.filter((m) => m.date >= "2026-10-01").length} icon={CalendarDays} tone="ai" />
         <KpiCard label="Lỗi tích hợp" value={syncHistory.filter((s) => s.status === "failed").length} icon={Plug} tone="bad" />

@@ -51,7 +51,8 @@ export type Project = {
 
 /* ---------- Cuộc họp ---------- */
 
-export type SourceType = "in_person" | "meeting_link" | "upload"
+/** `live_caption`: extension đọc phụ đề Google Meet, chỉ có ở dữ liệu backend. */
+export type SourceType = "in_person" | "meeting_link" | "upload" | "live_caption"
 export type Visibility = "project" | "participants" | "private"
 export type ParticipantRole = "host" | "secretary" | "presenter" | "approver" | "participant"
 
@@ -92,7 +93,8 @@ export type Meeting = {
   createdById: string
   minutesStatus?: MinutesStatus
   error?: string
-  processing?: { step: 0 | 1 | 2; pct: number; source: string }
+  /** `label` thay cho "bước · %" khi không có tiến trình thật, ví dụ cuộc họp đang diễn ra. */
+  processing?: { step: 0 | 1 | 2; pct: number; source: string; label?: string }
   /** Lấy từ backend: danh sách đã được lọc theo quyền ở server. */
   serverChecked?: boolean
 }

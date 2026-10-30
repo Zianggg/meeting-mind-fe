@@ -11,6 +11,7 @@ import {
   type ApiSegment,
   type ApiTask,
   type LiveMinutes,
+  clearDemoOnlyData,
   dateToIso,
   registerPeople,
   replaceProjects,
@@ -164,6 +165,7 @@ export async function loadWorkspace(
   registerPeople(session.userId, members)
   replaceProjects(projects)
   setToday(todayIso())
+  clearDemoOnlyData()
   const meetings = apiMeetings.map(toMeeting)
   // Chưa có transcript ở đây: mốc thời gian của câu nguồn có khi mở cuộc họp.
   const reviews = meetings.flatMap((m) => toReviews(reviewItems.filter((i) => i.meetingId === m.id), m, []))

@@ -213,6 +213,7 @@ export const sourceLabel: Record<SourceType, string> = {
   in_person: "Ghi trực tiếp",
   meeting_link: "Bot Google Meet",
   upload: "Nhập bản ghi",
+  live_caption: "Extension phụ đề",
 }
 
 export const phaseMeta: Record<MeetingPhase, { label: string; tone: "info" | "ai" | "bad" | "warn" | "ok" }> = {

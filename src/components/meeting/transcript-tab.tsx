@@ -115,7 +115,11 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
 
 function TranscriptView({ meeting }: { meeting: Meeting }) {
   const { access, transcripts, tasks, assignSpeaker } = useWorkspace()
-  const segments = useMemo(() => transcripts[meeting.id] ?? generatedSegments(meeting), [transcripts, meeting])
+  // Cuộc họp thật chưa có transcript thì để trống, không sinh đoạn thoại mẫu.
+  const segments = useMemo(
+    () => transcripts[meeting.id] ?? (meeting.serverChecked ? [] : generatedSegments(meeting)),
+    [transcripts, meeting]
+  )
   const [query, setQuery] = useState("")
   const [position, setPosition] = useState(0)
   const [playing, setPlaying] = useState(false)

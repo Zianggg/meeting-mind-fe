@@ -20,7 +20,7 @@ import type {
   TranscriptSegment,
 } from "@/lib/data/types"
 import { seedAudit, seedVoiceSamples, type AuditEntry, type VoiceSample } from "@/lib/data/workspace"
-import type { LiveMinutes } from "@/lib/api/adapters"
+import { restoreDemoData, type LiveMinutes } from "@/lib/api/adapters"
 import { ApiError, clearSession, getSession } from "@/lib/api/client"
 import * as live from "@/lib/api/live"
 import { nowTime } from "@/lib/format"
@@ -114,25 +114,41 @@ function useWorkspaceState(initialRole: DemoRole) {
     }
   }, [onApiError])
 
+  // Phiên nằm trong localStorage nên chỉ đọc được sau khi mount; cả hai nhánh
+  // đổi state trong callback, server và lần render đầu đều là "loading".
   useEffect(() => {
     const session = getSession()
-    if (!session) {
-      setMode("demo")
-      return
-    }
     let cancelled = false
-    live
-      .loadWorkspace(session)
-      .then(({ meetings, tasks, reviews }) => {
+    ;(session ? live.loadWorkspace(session) : Promise.resolve(null))
+      .then((loaded) => {
         if (cancelled) return
+        if (!loaded) {
+          restoreDemoData()
+          setMode("demo")
+          return
+        }
+        const { meetings, tasks, reviews } = loaded
         liveRef.current = true
-        setData((d) => ({ ...d, meetings, tasks, reviews, notes: {}, transcripts: {}, minutes: {}, agendas: {} }))
+        // Mẫu giọng, nhật ký không có bảng ở backend: để trống thay vì hiện người giả.
+        setData((d) => ({
+          ...d,
+          meetings,
+          tasks,
+          reviews,
+          notes: {},
+          transcripts: {},
+          minutes: {},
+          agendas: {},
+          voiceSamples: [],
+          audit: [],
+        }))
         setVersion((v) => v + 1)
         setMode("live")
       })
       .catch((err) => {
         if (cancelled) return
         onApiError(err)
+        restoreDemoData()
         setMode("demo")
       })
     return () => {

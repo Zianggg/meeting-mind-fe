@@ -282,7 +282,7 @@ function ProcessingTable({ rows, onOpen }: { rows: Meeting[]; onOpen: (m: Meetin
                 <Badge variant="bad">{m.error}</Badge>
               ) : (
                 <Badge variant="ai">
-                  {processingSteps[m.processing?.step ?? 0]} {m.processing?.pct ?? 0}%
+                  {m.processing?.label ?? `${processingSteps[m.processing?.step ?? 0]} ${m.processing?.pct ?? 0}%`}
                 </Badge>
               )}
             </TableCell>

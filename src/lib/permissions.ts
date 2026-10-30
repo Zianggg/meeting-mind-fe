@@ -116,7 +116,8 @@ export function createAccess(role: DemoRole) {
     visibleProjectIds,
     managedProjectIds,
     /** Có ít nhất một project để duyệt → hiện mục duyệt trên menu. */
-    canReview: managedProjectIds.length > 0,
+    // Admin duyệt được cả cuộc họp không thuộc dự án nào (chỉ có ở dữ liệu thật).
+    canReview: isAdmin || managedProjectIds.length > 0,
     /** Viewer/khách không tạo cuộc họp hay upload (§13.4). */
     canCreateMeeting: !isGuest,
     /** Tạo project chỉ Owner/Admin (§13.3). */
