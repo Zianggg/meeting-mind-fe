@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { toast } from "sonner"
 
+import { BotControl } from "@/components/meeting/bot-control"
 import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab"
 import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
 import { OverviewTab } from "@/components/meeting/overview-tab"
@@ -118,7 +119,9 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   const manage = access.canManageMeeting(meeting)
 
   let actions: React.ReactNode = null
-  if (canRecordNow(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
+  // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
+  if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
+  else if (canRecordNow(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
   else if (meeting.phase === "scheduled")
     actions = (
       <Badge variant="info">

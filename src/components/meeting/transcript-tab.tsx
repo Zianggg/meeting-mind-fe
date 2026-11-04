@@ -41,6 +41,15 @@ function generatedSegments(meeting: Meeting): TranscriptSegment[] {
 
 const isPerson = (speaker: string) => speaker in people
 
+/** Tên tiếng Việt của mã ngôn ngữ, ví dụ "en" → "Tiếng Anh". */
+function languageName(code: string) {
+  try {
+    return new Intl.DisplayNames(["vi"], { type: "language" }).of(code) ?? code
+  } catch {
+    return code
+  }
+}
+
 export function TranscriptTab({ meeting }: { meeting: Meeting }) {
   const { access } = useWorkspace()
   const { openDialog } = useUi()
@@ -114,7 +123,7 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
 }
 
 function TranscriptView({ meeting }: { meeting: Meeting }) {
-  const { access, transcripts, tasks, assignSpeaker } = useWorkspace()
+  const { access, transcripts, tasks, assignSpeaker, reanalyze } = useWorkspace()
   // Cuộc họp thật chưa có transcript thì để trống, không sinh đoạn thoại mẫu.
   const segments = useMemo(
     () => transcripts[meeting.id] ?? (meeting.serverChecked ? [] : generatedSegments(meeting)),
@@ -143,6 +152,8 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
 
   const activeIndex = segments.findLastIndex((s) => toSeconds(s.at) <= position)
   const speakers = [...new Set(segments.map((s) => s.speaker))]
+  // Chỉ gắn nhãn ngôn ngữ khi cuộc họp nói nhiều thứ tiếng; một tiếng thì thừa.
+  const multilingual = new Set(segments.map((s) => s.language).filter(Boolean)).size > 1
   const bars = useMemo(
     () => Array.from({ length: 90 }, (_, i) => 18 + Math.abs(Math.sin(i * 0.7 + meeting.id.length) * Math.cos(i * 0.23)) * 82),
     [meeting.id]
@@ -210,10 +221,20 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                   >
                     {s.at}
                   </button>
+                  {multilingual && s.language && (
+                    <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(s.language)}>
+                      {s.language}
+                    </span>
+                  )}
                 </div>
                 <p className="flex min-w-0 flex-wrap items-center gap-1.5">
                   {s.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{s.text}</mark> : s.text}
                   {s.tag && s.tag !== "unclear" && tagBadge[s.tag]}
+                  {s.overlapping && (
+                    <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
+                      Nói chồng · nên nghe lại
+                    </Badge>
+                  )}
                 </p>
               </li>
             ) : null
@@ -287,6 +308,17 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
             </Button>
             <Button variant="soft" size="sm" onClick={() => toast("Chọn đoạn cần tách")}>
               Tách đoạn
+            </Button>
+            <Button
+              variant="soft"
+              size="sm"
+              onClick={() =>
+                reanalyze(meeting.id)
+                  ? toast("Đang phân tích lại", { description: "Biên bản nháp và đề xuất mới sẽ dùng tên người nói đã gán." })
+                  : toast("Chỉ có ở chế độ dữ liệu thật")
+              }
+            >
+              Phân tích lại
             </Button>
           </div>
         ) : (

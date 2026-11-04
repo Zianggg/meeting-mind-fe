@@ -344,6 +344,12 @@ function useWorkspaceState(initialRole: DemoRole) {
        * Gắn tên cho một nhãn người nói. Không âm thầm đổi người được giao trong task
        * đã duyệt: chỉ đánh dấu task trích đoạn của nhãn đó là cần rà soát (§6.5).
        */
+      /** Phân tích lại để biên bản và đề xuất dùng tên người nói vừa gán. */
+      reanalyze(meetingId: string) {
+        if (!liveRef.current) return false
+        remote(() => live.reanalyze(meetingId), () => reloadMeeting(meetingId))
+        return true
+      },
       assignSpeaker(meetingId: string, label: string, userId: string | null) {
         if (liveRef.current) {
           const raw = data.transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label

@@ -114,6 +114,10 @@ export type TranscriptSegment = {
   tag?: "idea" | "task" | "decision" | "unclear"
   /** Nhãn người nói gốc ở backend, dùng khi gắn tên. */
   rawLabel?: string
+  /** Ngôn ngữ STT nhận diện cho đoạn (ISO 639-1), chỉ có ở dữ liệu backend. */
+  language?: string
+  /** Có dấu hiệu nói chồng: lời người kia có thể bị thiếu, nên nghe lại. */
+  overlapping?: boolean
 }
 
 export type NoteType = "info" | "decision" | "action" | "question" | "idea" | "clarify" | "mark"

@@ -365,6 +365,9 @@ export const toggleNoteInMinutes = (noteId: string) => api(`/workflow/notes/${no
 export const assignSpeaker = (meetingId: string, speakerLabel: string, userId: string | null) =>
   api(`/workflow/meetings/${meetingId}/speakers`, { method: "POST", body: { speakerLabel, userId: toApiUser(userId) } })
 
+/** Chạy lại AI trên transcript hiện tại, dùng tên người nói đã gán. */
+export const reanalyze = (meetingId: string) => api(`/workflow/meetings/${meetingId}/reanalyze`, { method: "POST", meetingId })
+
 /* ---------- Dự án, thành viên ---------- */
 
 export function createProject(input: { name: string; description?: string }) {
@@ -383,3 +386,13 @@ export function createProject(input: { name: string; description?: string }) {
 
 export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>
   api("/workflow/members/invite", { method: "POST", body: { workspaceId: workspaceId(), identifier, role } })
+
+/* ---------- Bot ghi âm Google Meet ---------- */
+
+export type BotStatus = "queued" | "joining" | "waiting_admission" | "recording" | "left" | "failed" | "cancelled"
+
+export type BotSession = { _id: string; status: BotStatus; error?: string | null; startedAt?: string | null }
+
+export const getBot = (meetingId: string) => api<BotSession | null>(`/workflow/meetings/${meetingId}/bot`)
+export const inviteBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot`, { method: "POST" })
+export const stopBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot/stop`, { method: "POST" })

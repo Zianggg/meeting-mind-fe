@@ -104,6 +104,8 @@ export type ApiSegment = {
   startMs: number
   text: string
   sequence: number
+  language?: string | null
+  isOverlapping?: boolean | null
 }
 
 export type ApiReviewItem = {
@@ -291,6 +293,8 @@ export function toTranscript(segments: ApiSegment[], meeting: Meeting): Transcri
       at: hhmmss(Math.floor(s.startMs / 1000)),
       text: s.text,
       rawLabel: s.speakerLabel,
+      language: s.language ?? undefined,
+      overlapping: !!s.isOverlapping,
     }))
 }
 

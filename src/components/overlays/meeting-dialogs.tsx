@@ -325,7 +325,9 @@ export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClo
 /* ---------- Mời bot (giai đoạn Tiếp theo — ARCHITECTURE §8) ---------- */
 
 export function BotDialog({ onClose }: { onClose: Close }) {
-  const { addMeeting, isLive } = useWorkspace()
+  const router = useRouter()
+  const { addMeeting, isLive, reloadWorkspace } = useWorkspace()
+  const [pending, setPending] = useState(false)
   const { meetings } = useViews()
   const [tab, setTab] = useState<"cal" | "link">("cal")
   const events = meetings
@@ -335,15 +337,40 @@ export function BotDialog({ onClose }: { onClose: Close }) {
   const [link, setLink] = useState("")
   const [name, setName] = useState("")
   const [projectId, setProjectId] = useState("")
-  const [joinAt, setJoinAt] = useState("on_time")
+  // Chưa có bộ hẹn giờ ở Core: dữ liệu thật chỉ cho bot vào ngay.
+  const [joinAt, setJoinAt] = useState(isLive ? "now" : "on_time")
 
   const submit = () => {
-    // Backend có bảng bot_sessions nhưng chưa có luồng điều khiển bot-worker.
     if (isLive) {
-      toast.info("Bot chưa vào họp tự động được", {
-        description: "Dùng extension MeetingMind trong tab Google Meet để ghi phụ đề cuộc họp.",
-      })
-      return onClose()
+      if (tab === "link" && !/^https:\/\/meet\.google\.com\/\S+/.test(link.trim()))
+        return toast.error("Link Google Meet chưa đúng định dạng")
+      if (tab === "cal" && !picked) return toast.error("Chọn một cuộc họp trong lịch")
+      setPending(true)
+      const run = async () => {
+        const id =
+          tab === "link"
+            ? await live.createMeeting({
+                title: name.trim() || "Cuộc họp online",
+                projectId: projectId || null,
+                when: new Date().toISOString(),
+                sourceType: "meeting_link",
+                meetingUrl: link.trim(),
+                participantIds: [ME],
+              })
+            : picked
+        await live.inviteBot(id)
+        await reloadWorkspace()
+        return id
+      }
+      run()
+        .then((id) => {
+          toast.success("Bot đang vào phòng", { description: "Bấm Cho vào (Admit) trong Google Meet khi bot xin vào." })
+          onClose()
+          router.push(`/meetings/${id}`)
+        })
+        .catch((err) => toast.error("Không mời được bot", { description: err instanceof Error ? err.message : String(err) }))
+        .finally(() => setPending(false))
+      return
     }
     if (tab === "link") {
       if (!/^https:\/\/meet\.google\.com\/\S+/.test(link.trim())) return toast.error("Link Google Meet chưa đúng định dạng")
@@ -377,7 +404,9 @@ export function BotDialog({ onClose }: { onClose: Close }) {
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button onClick={submit}>Đặt lịch bot</Button>
+          <Button onClick={submit} disabled={pending}>
+            {isLive ? (pending ? "Đang mời…" : "Mời bot vào ngay") : "Đặt lịch bot"}
+          </Button>
         </>
       }
     >
@@ -437,11 +466,15 @@ export function BotDialog({ onClose }: { onClose: Close }) {
           label="Bot vào phòng"
           value={joinAt}
           onChange={setJoinAt}
-          options={[
-            { value: "now", label: "Ngay bây giờ" },
-            { value: "on_time", label: "Đúng giờ họp" },
-            { value: "early", label: "Trước 2 phút" },
-          ]}
+          options={
+            isLive
+              ? [{ value: "now", label: "Ngay bây giờ" }]
+              : [
+                  { value: "now", label: "Ngay bây giờ" },
+                  { value: "on_time", label: "Đúng giờ họp" },
+                  { value: "early", label: "Trước 2 phút" },
+                ]
+          }
         />
       </FormField>
       <InfoCard
