@@ -53,6 +53,7 @@ export type ApiTask = {
   priority: string
   status: TaskStatus
   needsReviewReason?: string | null
+  externalLinks?: { provider: "trello" | "telegram"; status: "synced" | "failed" | "skipped"; externalUrl?: string; error?: string }[] | null
 }
 
 export type ApiComment = { _id: string; authorId: string; body: string; createdAt: string }
@@ -358,6 +359,9 @@ export function toTask(t: ApiTask): ActionItem {
     priority: t.priority === "urgent" ? "high" : priorities.includes(t.priority as Priority) ? (t.priority as Priority) : "medium",
     blockedReason: t.status === "blocked" ? (t.description ?? undefined) : undefined,
     needsReviewReason: t.needsReviewReason === "speaker_changed" ? "speaker_changed" : undefined,
+    externalLinks: (t.externalLinks ?? [])
+      .filter((l) => l.status !== "skipped")
+      .map((l) => ({ provider: l.provider, status: l.status, url: l.externalUrl, error: l.error })),
     comments: [],
     files: [],
     serverChecked: true,

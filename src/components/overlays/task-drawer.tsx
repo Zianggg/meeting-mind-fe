@@ -195,6 +195,34 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
           <dd>
             <PersonInline id={projectPm(project)} />
           </dd>
+          {task.externalLinks && task.externalLinks.length > 0 && (
+            <>
+              <dt className="text-muted-foreground">Đồng bộ</dt>
+              <dd className="flex flex-wrap gap-1.5">
+                {task.externalLinks.map((l) => {
+                  const name = l.provider === "trello" ? "Trello" : "Telegram"
+                  if (l.status === "failed") {
+                    return (
+                      <Badge key={l.provider} variant="bad" dot title={l.error}>
+                        {name}: lỗi
+                      </Badge>
+                    )
+                  }
+                  return l.url ? (
+                    <a key={l.provider} href={l.url} target="_blank" rel="noreferrer">
+                      <Badge variant="ok" dot>
+                        {name} ↗
+                      </Badge>
+                    </a>
+                  ) : (
+                    <Badge key={l.provider} variant="ok" dot>
+                      {l.provider === "telegram" ? "Đã báo Telegram" : name}
+                    </Badge>
+                  )
+                })}
+              </dd>
+            </>
+          )}
           {task.dependsOnId && (
             <>
               <dt className="text-muted-foreground">Phụ thuộc</dt>

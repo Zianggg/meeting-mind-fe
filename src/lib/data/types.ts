@@ -140,6 +140,13 @@ export type Priority = "high" | "medium" | "low"
 
 export type TaskComment = { authorId: string; body: string; at: string }
 
+export type ExternalLink = {
+  provider: "trello" | "telegram"
+  status: "synced" | "failed" | "skipped"
+  url?: string
+  error?: string
+}
+
 export type ActionItem = {
   id: string
   title: string
@@ -156,6 +163,8 @@ export type ActionItem = {
   /** Đặt khi dữ liệu nguồn đổi sau lúc duyệt, ví dụ người nói bị gắn lại (§6.5). */
   needsReviewReason?: "speaker_changed"
   externalKey?: string
+  /** Kết quả đẩy ra công cụ ngoài sau khi duyệt (Trello, Telegram). */
+  externalLinks?: ExternalLink[]
   comments: TaskComment[]
   files: string[]
   /** Lấy từ backend: đã được lọc theo quyền ở server. */
