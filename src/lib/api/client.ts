@@ -50,7 +50,8 @@ export function clearSession() {
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PUT" | "DELETE"
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
+  /** Object thì gửi JSON; FormData (tải tệp) thì gửi nguyên, trình duyệt tự đặt boundary. */
   body?: unknown
   /** Giá trị object được JSON hoá, ví dụ `condition`. */
   query?: Record<string, unknown>
@@ -71,7 +72,8 @@ function buildUrl(path: string, query?: Record<string, unknown>) {
 }
 
 async function send(path: string, options: RequestOptions, session: Session | null) {
-  const headers: Record<string, string> = { "Content-Type": "application/json" }
+  const form = options.body instanceof FormData
+  const headers: Record<string, string> = form ? {} : { "Content-Type": "application/json" }
   if (session && !options.anonymous) {
     headers.Authorization = `Bearer ${session.accessToken}`
     if (session.workspaceId) headers["x-workspace-id"] = session.workspaceId
@@ -80,11 +82,15 @@ async function send(path: string, options: RequestOptions, session: Session | nu
   return fetch(buildUrl(path, options.query), {
     method: options.method ?? "GET",
     headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    body: options.body === undefined ? undefined : form ? (options.body as FormData) : JSON.stringify(options.body),
   })
 }
 
-/** Token hết hạn (JWT_EXP mặc định 1 giờ) thì đổi token mới một lần rồi gửi lại. */
+/**
+ * Token hết hạn (JWT_EXP mặc định 1 giờ) thì đổi token mới một lần rồi gửi lại.
+ * Tải tệp cũng đi đường này: FormData gửi lại được, nên mở trang quá 1 giờ rồi
+ * tải lên không bị văng phiên.
+ */
 async function refresh(session: Session): Promise<Session | null> {
   const res = await send("/auth/refresh", { method: "POST", body: { refreshToken: session.refreshToken }, anonymous: true }, null)
   const json = await res.json().catch(() => null)

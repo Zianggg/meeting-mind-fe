@@ -28,7 +28,7 @@ import {
   toTranscript,
   todayIso,
 } from "@/lib/api/adapters"
-import { ApiError, api, getSession, saveSession, type Session } from "@/lib/api/client"
+import { api, getSession, saveSession, type Session } from "@/lib/api/client"
 import { setToday } from "@/lib/data/meetings"
 import type {
   ActionItem,
@@ -262,18 +262,11 @@ export async function uploadRecording(file: File, meetingId: string) {
   form.append("workspaceId", session.workspaceId)
   form.append("meetingId", meetingId)
   // Multer chạy sau guard nên phạm vi quyền phải đi qua header (workspace-context.ts).
-  const res = await fetch("/api/media-file/upload", {
+  const media = await api<{ _id: string; bucket: string; objectKey: string }>("/media-file/upload", {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${session.accessToken}`,
-      "x-workspace-id": session.workspaceId,
-      "x-meeting-id": meetingId,
-    },
     body: form,
+    meetingId,
   })
-  const json = await res.json().catch(() => null)
-  if (!res.ok || json?.success === false) throw new Error(json?.message ?? `Tải lên lỗi (HTTP ${res.status})`)
-  const media = json.data as { _id: string; bucket: string; objectKey: string }
 
   await api("/meeting-processing/transcribe", {
     method: "POST",
@@ -416,6 +409,9 @@ export type KnowledgeCitation = {
 }
 
 export type KnowledgeAnswer = {
+  /** Hội thoại chứa lượt hỏi này; null khi dịch vụ AI chưa lưu hội thoại. */
+  threadId: string | null
+  messageId: string | null
   /** Có dấu [n] trỏ tới citations. */
   answer: string
   list?: string[]
@@ -436,11 +432,53 @@ export type KnowledgeSource = {
   indexedAt: string
 }
 
-export type KnowledgeTurn = { role: "user" | "assistant"; content: string }
+/**
+ * Core lọc cuộc họp theo quyền người hỏi rồi mới chuyển câu hỏi cho AI. Không
+ * gửi lịch sử: AI đọc các lượt trước của `threadId` từ DB. Thiếu `threadId` thì
+ * mở hội thoại mới.
+ */
+export const askKnowledge = (question: string, threadId: string | null) =>
+  api<KnowledgeAnswer>("/workflow/knowledge/ask", {
+    method: "POST",
+    body: { workspaceId: workspaceId(), question, threadId: threadId ?? undefined },
+  })
 
-/** Core lọc cuộc họp theo quyền người hỏi rồi mới chuyển câu hỏi cho AI. */
-export const askKnowledge = (question: string, history: KnowledgeTurn[]) =>
-  api<KnowledgeAnswer>("/workflow/knowledge/ask", { method: "POST", body: { workspaceId: workspaceId(), question, history } })
+export type KnowledgeThreadSummary = {
+  threadId: string
+  title: string
+  messageCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export type KnowledgeThreadMessage = {
+  messageId: string
+  role: "user" | "assistant"
+  content: string
+  list?: string[]
+  citations: KnowledgeCitation[]
+  insufficient: boolean
+  /** Core che câu trả lời có nguồn từ cuộc họp mình không còn quyền xem. */
+  redacted?: boolean
+  createdAt: string
+}
+
+export type KnowledgeThread = { threadId: string; title: string; messages: KnowledgeThreadMessage[] }
+
+export const listKnowledgeThreads = () =>
+  api<KnowledgeThreadSummary[]>("/workflow/knowledge/threads", { query: { workspaceId: workspaceId() } })
+
+export const getKnowledgeThread = (id: string) =>
+  api<KnowledgeThread>(`/workflow/knowledge/threads/${id}`, { query: { workspaceId: workspaceId() } })
+
+export const renameKnowledgeThread = (id: string, title: string) =>
+  api<{ threadId: string; title: string }>(`/workflow/knowledge/threads/${id}`, {
+    method: "PATCH",
+    body: { workspaceId: workspaceId(), title },
+  })
+
+export const deleteKnowledgeThread = (id: string) =>
+  api(`/workflow/knowledge/threads/${id}`, { method: "DELETE", query: { workspaceId: workspaceId() } })
 
 export const loadKnowledgeSources = () =>
   api<KnowledgeSource[]>("/workflow/knowledge/sources", { query: { workspaceId: workspaceId() } })
@@ -455,28 +493,17 @@ export type MeetingDocument = {
   createdAt: string | null
 }
 
-/** Đuôi tệp backend nhận; giới hạn dung lượng trùng với core-service. */
-export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md"
+/** Đuôi tệp backend nhận (ảnh và PDF scan thì AI đọc bằng OCR); giới hạn dung lượng trùng với core-service. */
+export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md,.png,.jpg,.jpeg,.webp"
 export const DOCUMENT_MAX_MB = 20
 
 export const listMeetingDocuments = (meetingId: string) =>
   api<MeetingDocument[]>(`/workflow/meetings/${meetingId}/documents`)
 
-export async function uploadMeetingDocument(meetingId: string, file: File): Promise<MeetingDocument> {
-  const session = getSession()
-  if (!session) throw new Error("Chưa đăng nhập")
+export function uploadMeetingDocument(meetingId: string, file: File): Promise<MeetingDocument> {
   const form = new FormData()
   form.append("file", file)
-  const res = await fetch(`/api/workflow/meetings/${meetingId}/documents`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${session.accessToken}`, "x-workspace-id": session.workspaceId },
-    body: form,
-  })
-  const json = await res.json().catch(() => null)
-  if (!res.ok || json?.success === false) {
-    throw new ApiError(json?.message ?? `Tải lên lỗi (HTTP ${res.status})`, res.status)
-  }
-  return json.data as MeetingDocument
+  return api<MeetingDocument>(`/workflow/meetings/${meetingId}/documents`, { method: "POST", body: form })
 }
 
 export const deleteMeetingDocument = (fileId: string) => api(`/workflow/documents/${fileId}`, { method: "DELETE" })

@@ -29,9 +29,10 @@ function uploadedDay(iso: string | null) {
 }
 
 /**
- * Tải tài liệu (.pdf, .docx, .txt, .md) vào một cuộc họp. Có `meetingId` thì
- * gắn thẳng; không thì cho chọn trong `meetings`. AI đọc tài liệu sau khi tải
- * lên nên tài liệu vào notebook chậm hơn vài giây.
+ * Tải tài liệu (.pdf, .docx, .txt, .md hoặc ảnh) vào một cuộc họp. Có
+ * `meetingId` thì gắn thẳng; không thì cho chọn trong `meetings`. AI đọc tài
+ * liệu (ảnh, PDF scan thì qua OCR) sau khi tải lên nên tài liệu vào notebook
+ * chậm hơn vài giây.
  */
 export function DocumentUploadDialog({
   meetingId,
@@ -75,7 +76,7 @@ export function DocumentUploadDialog({
       onOpenChange={onClose}
       icon={Upload}
       title="Tải tài liệu"
-      description={`PDF, DOCX, TXT hoặc Markdown, tối đa ${live.DOCUMENT_MAX_MB} MB. Ai xem được cuộc họp đều hỏi được nội dung tài liệu.`}
+      description={`PDF, DOCX, TXT, Markdown hoặc ảnh (PNG, JPG, WEBP), tối đa ${live.DOCUMENT_MAX_MB} MB. Ai xem được cuộc họp đều hỏi được nội dung tài liệu.`}
       dismissible={!pending}
       footer={
         <>
@@ -94,7 +95,7 @@ export function DocumentUploadDialog({
       >
         <FileText className="size-7.5" />
         Chọn tài liệu
-        <span className="font-mono text-xs font-normal">PDF · DOCX · TXT · MD</span>
+        <span className="font-mono text-xs font-normal">PDF · DOCX · TXT · MD · PNG · JPG · WEBP</span>
         {file && (
           <span className="font-mono text-xs text-primary-text">
             {file.name} · {fileSize(file.size)}

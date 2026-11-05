@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Upload } from "lucide-react"
+import { EyeOff, Upload } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
+import { ThreadSwitcher } from "@/components/knowledge/knowledge-threads"
 import { DocumentUploadDialog } from "@/components/knowledge/meeting-documents"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { PageHeader, Toolbar } from "@/components/shared/page-header"
@@ -18,7 +19,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ApiError } from "@/lib/api/client"
+import { ApiError, getSession } from "@/lib/api/client"
 import * as live from "@/lib/api/live"
 import { INSUFFICIENT, cannedAnswers, notebook } from "@/lib/data/knowledge"
 import { shortDate } from "@/lib/format"
@@ -42,7 +43,15 @@ type ShownCitation = { n: number; label: string; href: string; at?: string; kind
 
 type Message =
   | { role: "user"; text: string }
-  | { role: "assistant"; text: string; list?: string[]; citations: ShownCitation[]; insufficient?: boolean }
+  | {
+      role: "assistant"
+      text: string
+      list?: string[]
+      citations: ShownCitation[]
+      insufficient?: boolean
+      /** Core đã che: câu trả lời trích từ cuộc họp mình không còn quyền xem. */
+      redacted?: boolean
+    }
 
 const typeTone: Record<EntryType, BadgeVariant> = {
   Transcript: "info",
@@ -80,8 +89,33 @@ const LIVE_SUGGESTIONS = [
   "Còn vấn đề nào chưa chốt?",
 ]
 
-/** AI chỉ nhận vài lượt gần nhất để hiểu câu hỏi nối tiếp (Core cũng cắt ở 6). */
-const HISTORY_TURNS = 6
+/**
+ * Hội thoại mở gần nhất, theo workspace (và người dùng, vì máy dùng chung):
+ * tải lại trang thì mở lại đúng hội thoại đó.
+ */
+const THREAD_KEY = "mm_knowledge_thread"
+
+const threadKey = () => {
+  const session = getSession()
+  return `${THREAD_KEY}:${session?.workspaceId ?? ""}:${session?.userId ?? ""}`
+}
+
+function rememberedThread() {
+  try {
+    return localStorage.getItem(threadKey())
+  } catch {
+    return null
+  }
+}
+
+function rememberThread(id: string | null) {
+  try {
+    if (id) localStorage.setItem(threadKey(), id)
+    else localStorage.removeItem(threadKey())
+  } catch {
+    // Trình duyệt chặn lưu trữ: chỉ mất phần nhớ hội thoại, hỏi đáp vẫn chạy.
+  }
+}
 
 const pad = (n: number) => String(n).padStart(2, "0")
 
@@ -117,14 +151,25 @@ const toCitation = (c: live.KnowledgeCitation): ShownCitation => ({
   quote: c.speaker ? `${c.speaker}: “${c.quote}”` : c.quote,
 })
 
-const toHistory = (list: Message[]): live.KnowledgeTurn[] =>
-  list.slice(-HISTORY_TURNS).map((m) => ({
-    role: m.role,
-    content:
-      m.role === "assistant" && m.list?.length
-        ? `${m.text}\n${m.list.map((li, i) => `${i + 1}. ${li}`).join("\n")}`
-        : m.text,
-  }))
+/** Câu trả lời vừa hỏi và tin đọc lại từ hội thoại cũ hiện giống nhau. */
+function toAnswer(a: {
+  text: string
+  list?: string[]
+  insufficient: boolean
+  citations: live.KnowledgeCitation[]
+  redacted?: boolean
+}): Message {
+  if (a.redacted) return { role: "assistant", text: a.text, citations: [], redacted: true }
+  const citations = a.citations.map(toCitation)
+  return a.insufficient || !a.text.trim()
+    ? { role: "assistant", text: a.text.trim() || INSUFFICIENT, citations, insufficient: true }
+    : { role: "assistant", text: a.text, list: a.list, citations }
+}
+
+const fromThread = (m: live.KnowledgeThreadMessage): Message =>
+  m.role === "user"
+    ? { role: "user", text: m.content }
+    : toAnswer({ text: m.content, list: m.list, insufficient: m.insufficient, citations: m.citations ?? [], redacted: m.redacted })
 
 /** `**chữ**` → in đậm; `[n]` → số trích nguồn. */
 function Rich({ text }: { text: string }) {
@@ -158,6 +203,14 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   // Chế độ live: nguồn đã lập chỉ mục ở ai-service (Core lọc theo quyền). null = đang tải.
   const [sources, setSources] = useState<live.KnowledgeSource[] | null>(null)
   const [sourcesError, setSourcesError] = useState<string | null>(null)
+  // Hội thoại lưu ở server. Trang chỉ render phía client sau khi nạp workspace
+  // (WorkspaceProvider) nên đọc localStorage ngay lúc khởi tạo được.
+  const [threads, setThreads] = useState<live.KnowledgeThreadSummary[] | null>(null)
+  const [threadsError, setThreadsError] = useState<string | null>(null)
+  const [threadId, setThreadId] = useState<string | null>(() => (isLive ? rememberedThread() : null))
+  const [loadingThread, setLoadingThread] = useState(threadId !== null)
+  // Hội thoại đang mở, đọc trong callback để bỏ kết quả về muộn của hội thoại đã rời.
+  const activeRef = useRef(threadId)
   const endRef = useRef<HTMLDivElement>(null)
 
   const fetchSources = useCallback(
@@ -178,6 +231,93 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   useEffect(() => {
     if (isLive) void fetchSources()
   }, [isLive, fetchSources])
+
+  const fetchThreads = useCallback(
+    () =>
+      live.listKnowledgeThreads().then(
+        (list) => {
+          setThreads(list)
+          setThreadsError(null)
+        },
+        (err) => {
+          setThreads((t) => t ?? [])
+          setThreadsError(errorText(err))
+        }
+      ),
+    []
+  )
+
+  const selectThread = (id: string | null) => {
+    activeRef.current = id
+    setThreadId(id)
+    rememberThread(id)
+  }
+
+  /** `quiet`: tự mở lại hội thoại đã nhớ — mất rồi thì lặng lẽ bắt đầu mới, khỏi báo lỗi. */
+  const loadThread = useCallback(
+    (id: string, quiet = false) =>
+      live.getKnowledgeThread(id).then(
+        (thread) => {
+          if (activeRef.current !== id) return
+          setMessages(thread.messages.map(fromThread))
+          setLoadingThread(false)
+        },
+        (err) => {
+          if (activeRef.current !== id) return
+          setLoadingThread(false)
+          if (err instanceof ApiError && err.status === 404) {
+            // Đã xoá ở tab khác hoặc không còn thuộc mình: quay về hội thoại mới.
+            activeRef.current = null
+            setThreadId(null)
+            rememberThread(null)
+            setMessages([])
+            if (!quiet) toast.error("Cuộc trò chuyện không còn", { description: "Bắt đầu cuộc trò chuyện mới." })
+          } else {
+            toast.error("Không mở được cuộc trò chuyện", { description: errorText(err) })
+          }
+        }
+      ),
+    []
+  )
+
+  useEffect(() => {
+    if (!isLive) return
+    void fetchThreads()
+    if (activeRef.current) void loadThread(activeRef.current, true)
+  }, [isLive, fetchThreads, loadThread])
+
+  const openThread = (id: string) => {
+    selectThread(id)
+    setMessages([])
+    setLoadingThread(true)
+    void loadThread(id)
+  }
+
+  const newThread = () => {
+    selectThread(null)
+    setMessages([])
+    setLoadingThread(false)
+  }
+
+  const renameThread = (id: string, title: string) => {
+    // Đổi ngay trên danh sách, lỗi thì nạp lại tên thật từ server.
+    setThreads((list) => list?.map((t) => (t.threadId === id ? { ...t, title } : t)) ?? list)
+    live.renameKnowledgeThread(id, title).catch((err) => {
+      toast.error("Đổi tên không thành công", { description: errorText(err) })
+      void fetchThreads()
+    })
+  }
+
+  const deleteThread = (id: string) => {
+    live
+      .deleteKnowledgeThread(id)
+      .then(() => {
+        setThreads((list) => list?.filter((t) => t.threadId !== id) ?? list)
+        if (activeRef.current === id) newThread()
+        toast.success("Đã xóa cuộc trò chuyện")
+      })
+      .catch((err) => toast.error("Xóa không thành công", { description: errorText(err) }))
+  }
 
   const canSee = (meetingId: string) => {
     const m = meetings.find((x) => x.id === meetingId)
@@ -243,25 +383,32 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
 
   const ask = (question: string) => {
     if (!isLive) return askDemo(question)
-    if (pending) return
+    if (pending || loadingThread) return
     const asked: Message = { role: "user", text: question }
-    const history = toHistory(messages)
+    const thread = threadId
     setMessages((m) => [...m, asked])
     setPending(true)
     live
-      .askKnowledge(question, history)
+      .askKnowledge(question, thread)
       .then((res) => {
-        const citations = res.citations.map(toCitation)
-        const answer: Message =
-          res.insufficient || !res.answer.trim()
-            ? { role: "assistant", text: res.answer.trim() || INSUFFICIENT, citations, insufficient: true }
-            : { role: "assistant", text: res.answer, list: res.list, citations }
-        setMessages((m) => [...m, answer])
+        // Câu hỏi đầu tiên: server vừa tạo hội thoại, từ giờ hỏi tiếp vào đó.
+        if (res.threadId && res.threadId !== thread) selectThread(res.threadId)
+        setMessages((m) => [
+          ...m,
+          toAnswer({ text: res.answer, list: res.list, insufficient: res.insufficient, citations: res.citations }),
+        ])
+        void fetchThreads()
       })
       .catch((err) => {
         // Bỏ câu hỏi chưa có trả lời và trả lại ô nhập để hỏi lại.
         setMessages((m) => m.filter((x) => x !== asked))
         setDraft((d) => d || question)
+        if (err instanceof ApiError && err.status === 404 && thread) {
+          newThread()
+          void fetchThreads()
+          toast.error("Cuộc trò chuyện không còn", { description: "Hỏi lại để bắt đầu cuộc trò chuyện mới." })
+          return
+        }
         toast.error(err instanceof ApiError && err.status === 503 ? "Dịch vụ hỏi đáp chưa sẵn sàng" : "Không hỏi được", {
           description: err instanceof ApiError && err.status === 503 ? "Thử lại sau ít phút." : errorText(err),
         })
@@ -359,8 +506,26 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
           <PanelHeader title="Hỏi đáp AI">
             <Badge variant="info">Có trích nguồn</Badge>
           </PanelHeader>
+          {isLive && (
+            <ThreadSwitcher
+              threads={threads}
+              error={threadsError}
+              activeId={threadId}
+              disabled={pending}
+              canStartNew={threadId !== null || messages.length > 0}
+              onOpen={openThread}
+              onNew={newThread}
+              onRename={renameThread}
+              onDelete={deleteThread}
+              onRetry={() => {
+                setThreads(null)
+                void fetchThreads()
+              }}
+            />
+          )}
           <div className="flex max-h-[60vh] min-h-70 flex-col gap-3.5 overflow-y-auto p-4.5" aria-live="polite">
-            {messages.length === 0 && (
+            {loadingThread && <p className="text-[13px] text-muted-foreground">Đang tải cuộc trò chuyện…</p>}
+            {messages.length === 0 && !loadingThread && (
               <p className="text-[13px] text-muted-foreground">
                 Hỏi về quyết định, task, ai nói gì. Câu trả lời chỉ dựa trên các cuộc họp bạn có quyền xem và luôn kèm nguồn.
               </p>
@@ -368,6 +533,14 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
             {messages.map((m, i) =>
               m.role === "user" ? (
                 <div key={i} className="max-w-[88%] self-end rounded-[16px_16px_4px_16px] bg-primary px-3.5 py-2.5 text-primary-foreground">
+                  {m.text}
+                </div>
+              ) : m.redacted ? (
+                <div
+                  key={i}
+                  className="flex max-w-[88%] items-start gap-2 rounded-[16px_16px_16px_4px] border border-dashed bg-muted/60 px-3.75 py-3 text-[13px] text-muted-foreground"
+                >
+                  <EyeOff className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                   {m.text}
                 </div>
               ) : (
@@ -437,7 +610,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
               <button
                 key={q}
                 type="button"
-                disabled={pending}
+                disabled={pending || loadingThread}
                 onClick={() => ask(q)}
                 className="h-8 rounded-full border bg-card px-3.25 text-[13px] font-medium text-muted-foreground hover:border-primary-pastel hover:text-primary-text disabled:opacity-55"
               >
@@ -449,13 +622,13 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
             className="flex gap-2 border-t px-4 py-3"
             onSubmit={(e) => {
               e.preventDefault()
-              if (!draft.trim() || pending) return
+              if (!draft.trim() || pending || loadingThread) return
               ask(draft.trim())
               setDraft("")
             }}
           >
             <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Hỏi về quyết định, task, ai nói gì…" aria-label="Câu hỏi" />
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" disabled={pending || loadingThread}>
               Hỏi
             </Button>
           </form>
