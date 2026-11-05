@@ -3,6 +3,7 @@
 import { FileText } from "lucide-react"
 import { toast } from "sonner"
 
+import { MeetingDocumentsPanel } from "@/components/knowledge/meeting-documents"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { TaskStatusBadge } from "@/components/shared/labels"
@@ -23,7 +24,7 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
   const carried = tasks
     .filter((t) => t.projectId === meeting.projectId && t.status !== "done" && t.meetingId !== meeting.id)
     .slice(0, 4)
-  // Backend chưa có tài liệu đính kèm cuộc họp.
+  // Cuộc họp thật: tài liệu lấy từ backend trong MeetingDocumentsPanel; bản demo dùng danh sách dựng sẵn.
   const docs = meeting.serverChecked ? [] : (documentsByMeeting[meeting.id] ?? [`Agenda ${meeting.title}.docx`])
   const project = getProject(meeting.projectId)
 
@@ -89,21 +90,26 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
             })}
           </RowList>
         </Panel>
-        <Panel>
-          <PanelHeader title="Tài liệu" count={docs.length} />
-          <RowList>
-            {docs.map((d) => (
-              <div key={d} className={rowClass}>
-                <FileText className="size-4 text-muted-foreground" />
-                <RowTitle>{d}</RowTitle>
-                <Button variant="soft" size="sm" onClick={() => openDialog({ kind: "document", name: d })}>
-                  Xem
-                </Button>
-              </div>
-            ))}
-            {docs.length === 0 && <p className="px-4.5 py-3 text-muted-foreground">Chưa có tài liệu</p>}
-          </RowList>
-        </Panel>
+        {meeting.serverChecked ? (
+          // Thêm/xóa ngang quyền sửa biên bản (PM/Admin hoặc người tạo cuộc họp).
+          <MeetingDocumentsPanel meeting={meeting} canEdit={access.canEditTranscript(meeting)} />
+        ) : (
+          <Panel>
+            <PanelHeader title="Tài liệu" count={docs.length} />
+            <RowList>
+              {docs.map((d) => (
+                <div key={d} className={rowClass}>
+                  <FileText className="size-4 text-muted-foreground" />
+                  <RowTitle>{d}</RowTitle>
+                  <Button variant="soft" size="sm" onClick={() => openDialog({ kind: "document", name: d })}>
+                    Xem
+                  </Button>
+                </div>
+              ))}
+              {docs.length === 0 && <p className="px-4.5 py-3 text-muted-foreground">Chưa có tài liệu</p>}
+            </RowList>
+          </Panel>
+        )}
       </div>
     </div>
   )

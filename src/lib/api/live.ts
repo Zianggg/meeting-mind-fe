@@ -28,7 +28,7 @@ import {
   toTranscript,
   todayIso,
 } from "@/lib/api/adapters"
-import { api, getSession, saveSession, type Session } from "@/lib/api/client"
+import { ApiError, api, getSession, saveSession, type Session } from "@/lib/api/client"
 import { setToday } from "@/lib/data/meetings"
 import type {
   ActionItem,
@@ -396,3 +396,87 @@ export type BotSession = { _id: string; status: BotStatus; error?: string | null
 export const getBot = (meetingId: string) => api<BotSession | null>(`/workflow/meetings/${meetingId}/bot`)
 export const inviteBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot`, { method: "POST" })
 export const stopBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot/stop`, { method: "POST" })
+
+/* ---------- Tri thức: hỏi đáp, nguồn, tài liệu cuộc họp ---------- */
+
+export type KnowledgeSourceType = "transcript" | "minutes" | "decision" | "action_item" | "document"
+
+export type KnowledgeCitation = {
+  n: number
+  meetingId: string
+  meetingTitle: string
+  /** ISO, Core bổ sung từ cuộc họp. */
+  meetingDate?: string
+  projectId?: string | null
+  sourceType: KnowledgeSourceType
+  sourceId: string
+  startMs?: number
+  speaker?: string
+  quote: string
+}
+
+export type KnowledgeAnswer = {
+  /** Có dấu [n] trỏ tới citations. */
+  answer: string
+  list?: string[]
+  insufficient: boolean
+  model: string
+  citations: KnowledgeCitation[]
+}
+
+export type KnowledgeSource = {
+  meetingId: string
+  meetingTitle: string
+  meetingDate?: string
+  projectId: string | null
+  sourceType: KnowledgeSourceType
+  sourceId: string
+  title: string
+  chunks: number
+  indexedAt: string
+}
+
+export type KnowledgeTurn = { role: "user" | "assistant"; content: string }
+
+/** Core lọc cuộc họp theo quyền người hỏi rồi mới chuyển câu hỏi cho AI. */
+export const askKnowledge = (question: string, history: KnowledgeTurn[]) =>
+  api<KnowledgeAnswer>("/workflow/knowledge/ask", { method: "POST", body: { workspaceId: workspaceId(), question, history } })
+
+export const loadKnowledgeSources = () =>
+  api<KnowledgeSource[]>("/workflow/knowledge/sources", { query: { workspaceId: workspaceId() } })
+
+export type MeetingDocument = {
+  _id: string
+  meetingId: string
+  fileName: string
+  mimetype: string
+  sizeBytes: number
+  uploadedById: string | null
+  createdAt: string | null
+}
+
+/** Đuôi tệp backend nhận; giới hạn dung lượng trùng với core-service. */
+export const DOCUMENT_ACCEPT = ".pdf,.docx,.txt,.md"
+export const DOCUMENT_MAX_MB = 20
+
+export const listMeetingDocuments = (meetingId: string) =>
+  api<MeetingDocument[]>(`/workflow/meetings/${meetingId}/documents`)
+
+export async function uploadMeetingDocument(meetingId: string, file: File): Promise<MeetingDocument> {
+  const session = getSession()
+  if (!session) throw new Error("Chưa đăng nhập")
+  const form = new FormData()
+  form.append("file", file)
+  const res = await fetch(`/api/workflow/meetings/${meetingId}/documents`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${session.accessToken}`, "x-workspace-id": session.workspaceId },
+    body: form,
+  })
+  const json = await res.json().catch(() => null)
+  if (!res.ok || json?.success === false) {
+    throw new ApiError(json?.message ?? `Tải lên lỗi (HTTP ${res.status})`, res.status)
+  }
+  return json.data as MeetingDocument
+}
+
+export const deleteMeetingDocument = (fileId: string) => api(`/workflow/documents/${fileId}`, { method: "DELETE" })
