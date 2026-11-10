@@ -1,0 +1,20 @@
+# Giao diện MeetingMind chạy bằng container (máy chủ không có Node đủ mới, hoặc
+# muốn FE chung mạng Docker với API gateway). Địa chỉ gateway được ghi vào bản
+# build (next.config.ts đọc MM_API_URL lúc build), nên truyền bằng build arg.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+ARG MM_API_URL=http://api-gateway:3000
+ENV MM_API_URL=$MM_API_URL NEXT_TELEMETRY_DISABLED=1
+RUN npm run build
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+COPY --from=build --chown=node:node /app ./
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=15s --timeout=5s --retries=5 CMD wget -q -O /dev/null http://127.0.0.1:3000/login || exit 1
+CMD ["npx", "next", "start", "-H", "0.0.0.0", "-p", "3000"]
