@@ -1,5 +1,6 @@
 "use client"
 
+import { AnswerClarificationDialog, ClarifyDialog } from "@/components/overlays/clarification-dialogs"
 import { BotDialog, NewMeetingDialog, UploadDialog } from "@/components/overlays/meeting-dialogs"
 import {
   BlockReasonDialog,
@@ -34,6 +35,10 @@ export function OverlayHost() {
       )}
       {dialog?.kind === "block-reason" && <BlockReasonDialog taskId={dialog.taskId} onClose={closeDialog} />}
       {dialog?.kind === "reject-minutes" && <RejectMinutesDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
+      {dialog?.kind === "clarify" && <ClarifyDialog reviewId={dialog.reviewId} onClose={closeDialog} />}
+      {dialog?.kind === "answer-clarification" && (
+        <AnswerClarificationDialog clarificationId={dialog.clarificationId} onClose={closeDialog} />
+      )}
     </>
   )
 }

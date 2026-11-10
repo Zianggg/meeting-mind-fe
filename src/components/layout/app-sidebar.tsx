@@ -24,6 +24,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useViews } from "@/hooks/use-views"
+import { ME } from "@/lib/data/people"
 import {
   HOME,
   isEntryActive,
@@ -40,7 +41,7 @@ const quickClass =
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { access } = useWorkspace()
+  const { access, clarifications } = useWorkspace()
   const views = useViews()
   const { openDialog } = useUi()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -49,6 +50,8 @@ export function AppSidebar() {
     pendingMinutes: views.pendingMinutes.length,
     pendingReviews: views.pendingReviews.length,
     risks: views.risks.length,
+    // Câu hỏi đang chờ chính mình trả lời.
+    clarifications: clarifications.filter((c) => c.status === "pending" && c.recipientId === ME).length,
   }
 
   const closeOnMobile = () => {

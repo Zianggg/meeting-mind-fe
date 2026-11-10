@@ -2,7 +2,18 @@
 
 import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { Bell, CalendarPlus, CheckCircle2, CircleAlert, ClipboardCheck, FolderPlus, ListTodo, Users } from "lucide-react"
+import {
+  Bell,
+  CalendarPlus,
+  CheckCircle2,
+  CircleAlert,
+  ClipboardCheck,
+  FolderPlus,
+  ListTodo,
+  MessageCircleQuestion,
+  MessageCircleReply,
+  Users,
+} from "lucide-react"
 import { cn } from "cn"
 
 import { useUi } from "@/components/providers/ui-store"
@@ -84,6 +95,24 @@ const kindMeta: Record<NotificationKind, { icon: typeof Bell; tone: string; text
       </>
     ),
   },
+  clarification_requested: {
+    icon: MessageCircleQuestion,
+    tone: "bg-warn-soft text-warn",
+    text: (n) => (
+      <>
+        {actor(n)} cần bạn làm rõ đề xuất <b>{n.title}</b>
+      </>
+    ),
+  },
+  clarification_answered: {
+    icon: MessageCircleReply,
+    tone: "bg-ok-soft text-ok",
+    text: (n) => (
+      <>
+        {actor(n)} đã trả lời yêu cầu làm rõ <b>{n.title}</b>
+      </>
+    ),
+  },
 }
 
 function timeAgo(iso: string) {
@@ -157,6 +186,8 @@ export function NotificationBell() {
 
   const go = (n: AppNotification) => {
     setOpen(false)
+    if (n.kind === "clarification_requested") return router.push("/work/clarifications")
+    if (n.kind === "clarification_answered") return router.push("/work/review")
     if (n.taskId) return openTask(n.taskId)
     if (n.meetingId) return router.push(`/meetings/${n.meetingId}${n.kind.startsWith("minutes_") ? "?tab=minutes" : ""}`)
     if (n.projectId) return router.push(`/projects/${n.projectId}`)

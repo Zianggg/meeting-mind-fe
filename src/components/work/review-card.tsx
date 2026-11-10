@@ -5,6 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 import { cn } from "cn"
 
+import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { AiMark, SourceStamp } from "@/components/shared/labels"
 import { Badge } from "@/components/ui/badge"
@@ -34,7 +35,8 @@ function Empty() {
  * trường thiếu giữ trống và được đánh dấu, không tự điền.
  */
 export function ReviewCard({ review }: { review: ReviewItem }) {
-  const { access, meetings, setReviewStatus, patchReview } = useWorkspace()
+  const { access, meetings, clarifications, setReviewStatus, patchReview } = useWorkspace()
+  const { openDialog } = useUi()
   const meeting = meetings.find((m) => m.id === review.meetingId)
   const canAct = !!meeting && access.canManageMeeting(meeting) && review.status === "pending"
   const [editing, setEditing] = useState(false)
@@ -43,6 +45,12 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
   const [approver, setApprover] = useState(review.approverId ?? "")
   const members = getProject(meeting?.projectId ?? null)?.members ?? []
   const meta = reviewStatusMeta[review.status]
+  // Hỏi–đáp làm rõ của đề xuất này, cũ trước mới sau.
+  const threads = clarifications
+    .filter((c) => c.reviewId === review.id)
+    .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))
+  const waiting = threads.some((c) => c.status === "pending")
+  const answered = !waiting && threads.length > 0
 
   const act = (status: ReviewStatus) => {
     // AI có thể hiểu nhầm hạn thành ngày đã qua: sửa lại trước khi duyệt thành task.
@@ -69,7 +77,11 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
     <div className={cn("grid border-t first:border-t-0 md:grid-cols-2", review.status !== "pending" && "opacity-55")}>
       <div className="px-4.5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={meta.tone}>{meta.label}</Badge>
+          {review.status === "pending" && threads.length ? (
+            <Badge variant={waiting ? "warn" : "info"}>{waiting ? "Chờ phản hồi" : "Đã phản hồi"}</Badge>
+          ) : (
+            <Badge variant={meta.tone}>{meta.label}</Badge>
+          )}
           {review.missing && <Badge variant="warn">{review.missing}</Badge>}
           {review.possibleDuplicate && <Badge variant="info">Có thể trùng</Badge>}
           <Badge>Tin cậy: {confidenceLabel[review.confidence]}</Badge>
@@ -129,6 +141,23 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
             )}
           </dd>
         </dl>
+        {threads.map((c, i) => (
+          <div key={c.id} className="mb-3 flex flex-col gap-2 rounded-xl border px-3.5 py-3 text-[13px]">
+            <div className="flex flex-wrap items-center gap-2">
+              <b>Yêu cầu làm rõ {i + 1}</b>
+              <Badge variant={c.status === "pending" ? "warn" : "ok"}>{c.status === "pending" ? "Chờ phản hồi" : "Đã phản hồi"}</Badge>
+              <span className="text-muted-foreground">
+                {getPerson(c.askedById).name} hỏi {getPerson(c.recipientId).name}
+              </span>
+            </div>
+            <p className="w-fit rounded-lg bg-muted px-3 py-2">{c.question}</p>
+            {c.answer && (
+              <p className="rounded-lg bg-ok-soft px-3 py-2 text-ok">
+                <b>{getPerson(c.recipientId).name} phản hồi:</b> {c.answer}
+              </p>
+            )}
+          </div>
+        ))}
         {canAct && (
           <div className="flex flex-wrap gap-1.5">
             {editing ? (
@@ -148,13 +177,13 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
                   </Button>
                 ) : (
                   <Button variant="ok" size="sm" onClick={() => act("approved")}>
-                    ✓ Duyệt
+                    {answered ? "✓ Duyệt sau phản hồi" : "✓ Duyệt"}
                   </Button>
                 )}
                 <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
                   Sửa
                 </Button>
-                <Button variant="soft" size="sm" onClick={() => act("needs_clarification")}>
+                <Button variant="soft" size="sm" onClick={() => openDialog({ kind: "clarify", reviewId: review.id })}>
                   Yêu cầu làm rõ
                 </Button>
                 <Button variant="destructive" size="sm" onClick={() => act("rejected")}>

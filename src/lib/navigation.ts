@@ -10,7 +10,7 @@ import {
 
 import type { Access } from "@/lib/permissions"
 
-export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks"
+export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks" | "clarifications"
 
 export type NavLeaf = {
   title: string | ((access: Access) => string)
@@ -48,6 +48,7 @@ export const mainNav: NavEntry[] = [
     children: [
       { title: "Task cần duyệt", href: "/work/review", badge: { key: "pendingReviews", tone: "ai" }, show: (a) => a.canReview },
       { title: (a) => (a.canReview ? "Task board" : "Việc của tôi"), href: "/work/board" },
+      { title: "Yêu cầu làm rõ", href: "/work/clarifications", badge: { key: "clarifications", tone: "ai" } },
       { title: "Task tồn", href: "/work/backlog", show: (a) => a.canReview },
       { title: "Cảnh báo", href: "/work/alerts", badge: { key: "risks", tone: "bad" } },
     ],

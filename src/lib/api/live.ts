@@ -221,14 +221,21 @@ export const hasPassword = () => api<{ hasPassword?: boolean }>("/user/me").then
 /** Nạp người, dự án, cuộc họp, task mình xem được; ghi người và dự án vào bảng dùng chung. */
 export async function loadWorkspace(
   session: Session
-): Promise<{ meetings: Meeting[]; tasks: ActionItem[]; reviews: ReviewItem[]; role: UiRole }> {
+): Promise<{
+  meetings: Meeting[]
+  tasks: ActionItem[]
+  reviews: ReviewItem[]
+  clarifications: Clarification[]
+  role: UiRole
+}> {
   const query = { workspaceId: session.workspaceId }
-  const [members, projects, apiMeetings, tasks, reviewItems] = await Promise.all([
+  const [members, projects, apiMeetings, tasks, reviewItems, apiClarifications] = await Promise.all([
     api<ApiMember[]>("/me/members", { query }),
     api<ApiProject[]>("/me/projects", { query }),
     api<ApiMeeting[]>("/me/meetings", { query }),
     api<ApiTask[]>("/me/tasks", { query }),
     api<(ApiReviewItem & { meetingId: string })[]>("/me/review-items", { query }),
+    api<ApiClarification[]>("/workflow/clarifications", { query }),
   ])
   registerPeople(session.userId, members)
   replaceProjects(projects)
@@ -236,8 +243,115 @@ export async function loadWorkspace(
   const meetings = apiMeetings.map(toMeeting)
   // Chưa có transcript ở đây: mốc thời gian của câu nguồn có khi mở cuộc họp.
   const reviews = meetings.flatMap((m) => toReviews(reviewItems.filter((i) => i.meetingId === m.id), m, []))
-  return { meetings, tasks: tasks.map(toTask), reviews, role: uiRoleOf(session.workspaceRole, projects) }
+  return {
+    meetings,
+    tasks: tasks.map(toTask),
+    reviews,
+    clarifications: apiClarifications.map(toClarification),
+    role: uiRoleOf(session.workspaceRole, projects),
+  }
 }
+
+/* ---------- Yêu cầu làm rõ đề xuất ---------- */
+
+type ApiClarification = {
+  _id: string
+  reviewItemId: string
+  meetingId: string
+  askedById: string
+  recipientId: string
+  question: string
+  status: "pending" | "answered"
+  answer?: string | null
+  answeredAt?: string | null
+  createdAt?: string | null
+  meeting: { _id: string; title: string; projectId: string | null; startAt: string | null }
+  task: {
+    title: string
+    status?: string
+    proposerId: string
+    assigneeId: string | null
+    assigneeHint: string | null
+    deadline: string | null
+    deadlineRawText: string | null
+  }
+  quote: { text: string; startMs: number | null; speakerUserId: string | null; speakerLabel: string | null } | null
+}
+
+/** Câu hỏi của người duyệt về một đề xuất AI và câu trả lời (nếu có). */
+export type Clarification = {
+  id: string
+  reviewId: string
+  meetingId: string
+  meetingTitle: string
+  meetingAt: string | null
+  projectId: string | null
+  askedById: string
+  recipientId: string
+  question: string
+  status: "pending" | "answered"
+  answer: string | null
+  answeredAt: string | null
+  createdAt: string | null
+  task: {
+    title: string
+    open: boolean
+    proposerId: string
+    assigneeId: string | null
+    assigneeHint: string | null
+    deadline: string | null
+    deadlineRawText: string | null
+  }
+  quote: { text: string; at: string | null; speaker: string | null } | null
+}
+
+const hhmmssOf = (ms: number) => {
+  const s = Math.floor(ms / 1000)
+  return [Math.floor(s / 3600), Math.floor(s / 60) % 60, s % 60].map((n) => String(n).padStart(2, "0")).join(":")
+}
+
+const toClarification = (c: ApiClarification): Clarification => ({
+  id: c._id,
+  reviewId: c.reviewItemId,
+  meetingId: c.meetingId,
+  meetingTitle: c.meeting.title,
+  meetingAt: c.meeting.startAt,
+  projectId: c.meeting.projectId,
+  askedById: toUiUser(c.askedById)!,
+  recipientId: toUiUser(c.recipientId)!,
+  question: c.question,
+  status: c.status,
+  answer: c.answer ?? null,
+  answeredAt: c.answeredAt ?? null,
+  createdAt: c.createdAt ?? null,
+  task: {
+    title: c.task.title,
+    open: !c.task.status || c.task.status === "pending",
+    proposerId: toUiUser(c.task.proposerId)!,
+    assigneeId: toUiUser(c.task.assigneeId),
+    assigneeHint: c.task.assigneeHint,
+    deadline: c.task.deadline ? c.task.deadline.slice(0, 10) : null,
+    deadlineRawText: c.task.deadlineRawText,
+  },
+  quote: c.quote
+    ? {
+        text: c.quote.text,
+        at: c.quote.startMs != null ? hhmmssOf(c.quote.startMs) : null,
+        speaker: toUiUser(c.quote.speakerUserId) ?? c.quote.speakerLabel,
+      }
+    : null,
+})
+
+/** Người duyệt hỏi lại về một đề xuất trước khi duyệt. */
+export const requestClarification = (reviewId: string, recipientId: string, question: string) =>
+  api(`/workflow/review-items/${reviewId}/clarify`, {
+    method: "POST",
+    body: { recipientId: toApiUser(recipientId), question },
+  })
+
+/** Người được hỏi trả lời yêu cầu làm rõ. */
+export const answerClarification = (id: string, answer: string) =>
+  api(`/workflow/clarifications/${id}/answer`, { method: "POST", body: { answer } })
 
 /* ---------- Chi tiết cuộc họp ---------- */
 
@@ -434,6 +548,8 @@ export type NotificationKind =
   | "minutes_pending"
   | "minutes_approved"
   | "minutes_rejected"
+  | "clarification_requested"
+  | "clarification_answered"
 
 export type AppNotification = {
   id: string

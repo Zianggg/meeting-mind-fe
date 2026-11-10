@@ -17,6 +17,8 @@ export type DialogState =
   | { kind: "ignore-risk"; riskKey: string; title: string }
   | { kind: "block-reason"; taskId: string }
   | { kind: "reject-minutes"; meetingId: string }
+  | { kind: "clarify"; reviewId: string }
+  | { kind: "answer-clarification"; clarificationId: string }
 
 type UiStore = {
   taskId: string | null

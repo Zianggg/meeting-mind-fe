@@ -39,6 +39,8 @@ type Data = {
   records: Record<string, live.MeetingRecords>
   /** Agenda theo meetingId. */
   agendas: Record<string, AgendaItem[]>
+  /** Yêu cầu làm rõ đề xuất: mình được hỏi, mình hỏi, hoặc của đề xuất mình duyệt. */
+  clarifications: live.Clarification[]
 }
 
 const emptyData: Data = {
@@ -51,6 +53,7 @@ const emptyData: Data = {
   minutes: {},
   records: {},
   agendas: {},
+  clarifications: [],
 }
 
 /**
@@ -90,7 +93,7 @@ function useWorkspaceState(initialRole: UiRole) {
     const session = getSession()
     if (!session) return []
     try {
-      const { meetings, tasks, reviews } = await live.loadWorkspace(session)
+      const { meetings, tasks, reviews, clarifications } = await live.loadWorkspace(session)
       // Giữ đề xuất đã nạp kèm transcript (có mốc thời gian câu nguồn) của cuộc họp đang mở.
       setData((d) => ({
         ...d,
@@ -105,6 +108,7 @@ function useWorkspaceState(initialRole: UiRole) {
           const loaded = d.reviews.find((x) => x.id === r.id)
           return loaded ? { ...r, source: loaded.source } : r
         }),
+        clarifications,
       }))
       setVersion((v) => v + 1)
       return meetings
@@ -137,9 +141,9 @@ function useWorkspaceState(initialRole: UiRole) {
     let cancelled = false
     live
       .loadWorkspace(session)
-      .then(({ meetings, tasks, reviews, role: current }) => {
+      .then(({ meetings, tasks, reviews, clarifications, role: current }) => {
         if (cancelled) return
-        setData((d) => ({ ...d, meetings, tasks, reviews }))
+        setData((d) => ({ ...d, meetings, tasks, reviews, clarifications }))
         // Vai trò có thể đổi kể từ lần đăng nhập (được giao làm PM, bị hạ quyền…).
         setRole(current)
         writeRoleCookie(current)
@@ -279,6 +283,20 @@ function useWorkspaceState(initialRole: UiRole) {
               : live.rejectReview(id),
           () => reloadMeeting(review.meetingId)
         )
+      },
+      /** Hỏi lại người đề xuất/người được giao về một đề xuất trước khi duyệt. */
+      requestClarification(reviewId: string, recipientId: string, question: string) {
+        remote(() => live.requestClarification(reviewId, recipientId, question), reloadWorkspace)
+      },
+      /** Trả lời yêu cầu làm rõ mình được hỏi. */
+      answerClarification(id: string, answer: string) {
+        setData((d) => ({
+          ...d,
+          clarifications: d.clarifications.map((c) =>
+            c.id === id ? { ...c, status: "answered", answer, answeredAt: new Date().toISOString() } : c
+          ),
+        }))
+        remote(() => live.answerClarification(id, answer), reloadWorkspace)
       },
       patchReview(id: string, patch: Partial<ReviewItem>) {
         setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
