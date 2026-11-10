@@ -197,6 +197,7 @@ function MinutesEditor({ meetingId, minutes, onDone }: { meetingId: string; minu
   const [summary, setSummary] = useState(minutes.summary)
   const [decisions, setDecisions] = useState(minutes.decisions.join("\n"))
   const [openIssues, setOpenIssues] = useState(minutes.openIssues.join("\n"))
+  const [sections, setSections] = useState(minutes.sections)
   const [saving, setSaving] = useState(false)
 
   const save = async () => {
@@ -205,6 +206,7 @@ function MinutesEditor({ meetingId, minutes, onDone }: { meetingId: string; minu
       summary: summary.trim(),
       decisions: lines(decisions),
       openIssues: lines(openIssues),
+      ...(sections.length ? { sections } : {}),
     })
     setSaving(false)
     if (ok) {
@@ -226,14 +228,29 @@ function MinutesEditor({ meetingId, minutes, onDone }: { meetingId: string; minu
         Tóm tắt
         <Textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={5} className="font-normal" />
       </label>
-      <label className={field}>
-        Quyết định <span className="font-normal text-muted-foreground">mỗi dòng một quyết định</span>
-        <Textarea value={decisions} onChange={(e) => setDecisions(e.target.value)} rows={4} className="font-normal" />
-      </label>
-      <label className={field}>
-        Vấn đề còn mở <span className="font-normal text-muted-foreground">mỗi dòng một vấn đề</span>
-        <Textarea value={openIssues} onChange={(e) => setOpenIssues(e.target.value)} rows={4} className="font-normal" />
-      </label>
+      {sections.map((s, i) => (
+        <label key={s.title} className={field}>
+          {s.title}
+          <Textarea
+            value={s.content}
+            onChange={(e) => setSections(sections.map((x, j) => (j === i ? { ...x, content: e.target.value } : x)))}
+            rows={3}
+            className="font-normal"
+          />
+        </label>
+      ))}
+      {!sections.length && (
+        <>
+          <label className={field}>
+            Quyết định <span className="font-normal text-muted-foreground">mỗi dòng một quyết định</span>
+            <Textarea value={decisions} onChange={(e) => setDecisions(e.target.value)} rows={4} className="font-normal" />
+          </label>
+          <label className={field}>
+            Vấn đề còn mở <span className="font-normal text-muted-foreground">mỗi dòng một vấn đề</span>
+            <Textarea value={openIssues} onChange={(e) => setOpenIssues(e.target.value)} rows={4} className="font-normal" />
+          </label>
+        </>
+      )}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" disabled={saving} onClick={onDone}>
           Huỷ
@@ -265,8 +282,53 @@ function AllowedNotes({ meetingId }: { meetingId: string }) {
   )
 }
 
+/** Nội dung một mục: giữ xuống dòng và gạch đầu dòng AI viết. */
+function SectionBody({ text }: { text: string }) {
+  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean)
+  const bullets = lines.length > 1 && lines.every((l) => /^[-•*]\s/.test(l))
+  if (bullets) {
+    return (
+      <ul className={ul}>
+        {lines.map((l, i) => (
+          <li key={i}>{l.replace(/^[-•*]\s*/, "")}</li>
+        ))}
+      </ul>
+    )
+  }
+  return (
+    <>
+      {lines.map((l, i) => (
+        <p key={i} className={p}>
+          {l}
+        </p>
+      ))}
+    </>
+  )
+}
+
 /** Biên bản AI sinh ra, lấy từ phiên bản hiện tại của backend. */
 function BackendMinutes({ minutes }: { minutes: LiveMinutes }) {
+  // Dự án có mẫu biên bản: hiện theo đúng các mục của mẫu.
+  if (minutes.sections.length) {
+    return (
+      <>
+        {minutes.templateName && <p className="mt-3 text-[12.5px] text-muted-foreground">Theo mẫu “{minutes.templateName}”</p>}
+        <h3 className={h3}>
+          Tóm tắt <AiMark />
+        </h3>
+        <p className={p}>{minutes.summary || "AI chưa tóm tắt được nội dung."}</p>
+        {minutes.sections.map((s) => (
+          <div key={s.title}>
+            <h3 className={h3}>
+              {s.title} <AiMark />
+            </h3>
+            <SectionBody text={s.content || "Không có"} />
+          </div>
+        ))}
+        <p className="mt-4 text-[12.5px] text-muted-foreground">Phiên bản {minutes.versionNo}</p>
+      </>
+    )
+  }
   return (
     <>
       <h3 className={h3}>

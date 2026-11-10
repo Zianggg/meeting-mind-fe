@@ -10,7 +10,7 @@ import {
 
 import type { Access } from "@/lib/permissions"
 
-export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks" | "clarifications"
+export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks" | "clarifications" | "pendingVoices"
 
 export type NavLeaf = {
   title: string | ((access: Access) => string)
@@ -62,10 +62,13 @@ export const settingsNav: NavEntry = {
   title: "Cài đặt",
   icon: Settings,
   children: [
+    // Mẫu giọng của mình ghi từ trang Tài khoản (nút Ghi mẫu giọng).
     { title: "Tài khoản", href: "/settings/account" },
-    { title: "Giọng nói của tôi", href: "/settings/voice" },
     { title: "Thành viên & quyền", href: "/settings/members", show: adminOnly },
+    { title: "Mẫu giọng", href: "/settings/voice-samples", badge: { key: "pendingVoices", tone: "ai" }, show: adminOnly },
     { title: "Tích hợp", href: "/settings/integrations", show: adminOnly },
+    { title: "Mẫu biên bản", href: "/settings/templates", show: adminOnly },
+    { title: "Nhật ký hoạt động", href: "/settings/activity", show: adminOnly },
   ],
 }
 

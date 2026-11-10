@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 
-import { IntegrationSettings } from "@/components/settings/settings-views"
+import { IntegrationSettings } from "@/components/settings/admin-settings"
 import { Guard } from "@/components/shared/guard"
 
 export const metadata: Metadata = { title: "Tích hợp" }

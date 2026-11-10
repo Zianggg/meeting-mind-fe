@@ -139,7 +139,7 @@ export type ApiMinutesVersion = {
   openIssues: { title: string }[] | null
   status: MinutesStatus
   /** Người ghi sửa quyết định thì lưu ở đây; AI thì lấy từ đề xuất. */
-  editorContent?: { decisions?: string[] } | null
+  editorContent?: { decisions?: string[]; sections?: { title: string; content: string }[]; templateName?: string } | null
   rejectedReason?: string | null
   rejectedById?: string | null
   rejectedAt?: string | null
@@ -153,6 +153,9 @@ export type LiveMinutes = {
   summary: string
   openIssues: string[]
   decisions: string[]
+  /** Biên bản viết theo mẫu của dự án: nội dung từng mục. */
+  sections: { title: string; content: string }[]
+  templateName: string | null
   /** Lần không duyệt gần nhất, chỉ khi biên bản đang là nháp. */
   rejected?: { reason: string; by: string | null; at: string }
 }
@@ -354,6 +357,8 @@ export function toMinutes(version: ApiMinutesVersion, items: ApiReviewItem[]): L
     summary: version.summary ?? "",
     openIssues,
     decisions: version.editorContent?.decisions ?? titles("decision"),
+    sections: version.editorContent?.sections ?? [],
+    templateName: version.editorContent?.templateName ?? null,
     rejected:
       version.status === "draft" && version.rejectedAt
         ? { reason: version.rejectedReason ?? "", by: toUiUser(version.rejectedById), at: version.rejectedAt }

@@ -11,6 +11,7 @@ import { Panel, PanelBody, PanelHeader } from "@/components/shared/panel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { voiceQualityMeta, voiceStatusMeta } from "@/components/settings/admin-settings"
 import * as live from "@/lib/api/live"
 
 /** Câu đọc mẫu: đủ dài và đủ âm khác nhau để vân giọng ổn định. */
@@ -28,7 +29,8 @@ const errorText = (err: unknown) => (err instanceof Error ? err.message : String
 
 /**
  * Đăng ký giọng nói: đọc ba câu mẫu, server tính vân giọng để gợi ý tên người
- * nói trong transcript các cuộc họp mình tham dự. Âm thanh mẫu không được lưu.
+ * nói trong transcript các cuộc họp mình tham dự. Câu mẫu được lưu để admin
+ * nghe và xác nhận; chỉ vân giọng đã xác nhận mới được dùng.
  */
 export function VoiceSettings() {
   const [status, setStatus] = useState<live.VoiceStatus | null>(null)
@@ -121,7 +123,7 @@ export function VoiceSettings() {
       setConsent(false)
       clearSamples()
       toast.success("Đã lưu giọng nói", {
-        description: "Từ các cuộc họp sau, transcript sẽ gợi ý tên bạn khi nhận ra giọng.",
+        description: "Admin workspace sẽ nghe và xác nhận; sau đó transcript gợi ý tên bạn khi nhận ra giọng.",
       })
     } catch (err) {
       toast.error("Chưa lưu được giọng nói", { description: errorText(err) })
@@ -163,10 +165,19 @@ export function VoiceSettings() {
               <p className="text-muted-foreground">Đang tải…</p>
             ) : status.enrolled ? (
               <>
-                <b>Đã đăng ký giọng nói</b>
+                <b className="flex flex-wrap items-center gap-2">
+                  Đã đăng ký giọng nói
+                  {status.status && (
+                    <Badge variant={voiceStatusMeta[status.status].tone}>
+                      {status.status === "pending" ? "Chờ admin xác nhận" : voiceStatusMeta[status.status].label}
+                    </Badge>
+                  )}
+                  {status.quality && <Badge variant={voiceQualityMeta[status.quality].tone}>{voiceQualityMeta[status.quality].label}</Badge>}
+                </b>
                 <p className="text-[13px] text-muted-foreground">
                   {status.sampleCount} mẫu · {Math.round(status.seconds ?? 0)} giây giọng nói · cập nhật{" "}
                   {status.updatedAt ? new Date(status.updatedAt).toLocaleDateString("vi-VN") : ""}
+                  {status.status === "rejected" && " · Admin chưa chấp nhận mẫu này, hãy ghi lại ở chỗ yên tĩnh."}
                 </p>
               </>
             ) : (
@@ -259,8 +270,8 @@ export function VoiceSettings() {
             <label className="flex items-start gap-2.5 rounded-xl bg-muted px-3.5 py-3 text-[13px]">
               <Checkbox checked={consent} onCheckedChange={(c) => setConsent(!!c)} className="mt-0.5" />
               <span>
-                Tôi đồng ý cho MeetingMind lưu <b>vân giọng</b> của tôi (dữ liệu sinh trắc học) để nhận ra tôi trong các cuộc
-                họp tôi tham dự. Tôi có thể xoá bất cứ lúc nào.
+                Tôi đồng ý cho MeetingMind lưu <b>vân giọng</b> và các câu mẫu của tôi (dữ liệu sinh trắc học) để admin xác
+                nhận và nhận ra tôi trong các cuộc họp tôi tham dự. Tôi có thể xoá bất cứ lúc nào.
               </span>
             </label>
             <div className="flex flex-wrap justify-end gap-2">
@@ -291,9 +302,12 @@ export function VoiceSettings() {
               Sau mỗi cuộc họp có bạn tham dự, hệ thống so giọng từng “Người nói” với vân giọng của bạn. Đủ giống thì transcript
               ghi tên bạn ở dạng <b>gợi ý</b>, người sửa transcript xác nhận hoặc đổi lại.
             </li>
-            <li>Chỉ lưu vân giọng (một dãy số), không lưu bản ghi các câu mẫu.</li>
+            <li>
+              Lưu vân giọng (một dãy số) và các câu mẫu để admin workspace nghe, xác nhận. Chỉ giọng đã được xác nhận mới dùng để gợi ý
+              tên.
+            </li>
             <li>Chỉ dùng trong các cuộc họp bạn được mời; không dùng cho mục đích khác.</li>
-            <li>Xoá giọng nói thì vân giọng bị xoá hẳn; các tên đã xác nhận trong transcript cũ vẫn giữ.</li>
+            <li>Xoá giọng nói thì vân giọng và các câu mẫu bị xoá hẳn; các tên đã xác nhận trong transcript cũ vẫn giữ.</li>
           </ul>
           <div className="mt-3">
             <Badge>Kết quả nhận giọng tốt nhất khi micro phòng họp thu rõ từng người</Badge>

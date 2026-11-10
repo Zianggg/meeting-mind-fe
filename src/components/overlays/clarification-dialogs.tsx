@@ -17,7 +17,14 @@ import { longDate } from "@/lib/format"
 
 type Close = () => void
 
-const dayOf = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }) : "")
+const pad = (n: number) => String(n).padStart(2, "0")
+
+/** "dd/mm" */
+const dayOf = (iso: string | null) => {
+  if (!iso) return ""
+  const d = new Date(iso)
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`
+}
 
 /** Câu hỏi gợi ý theo phần đề xuất còn thiếu. */
 function suggestQuestion(review: { assigneeId: string | null; deadline: string | null; deadlineRawText?: string }) {

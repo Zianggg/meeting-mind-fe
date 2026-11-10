@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { toast } from "sonner"
 
 import { useUi } from "@/components/providers/ui-store"
@@ -34,26 +35,102 @@ const formGrid = "grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4"
 
 /* ---------- Tài khoản ---------- */
 
+const TIMEZONES = [
+  { value: "Asia/Ho_Chi_Minh", label: "GMT+7 · Hà Nội, TP.HCM" },
+  { value: "Asia/Bangkok", label: "GMT+7 · Bangkok" },
+  { value: "Asia/Singapore", label: "GMT+8 · Singapore" },
+  { value: "Asia/Tokyo", label: "GMT+9 · Tokyo" },
+  { value: "Europe/London", label: "GMT+0 · London" },
+  { value: "America/New_York", label: "GMT-5 · New York" },
+]
+
+const voiceButton: Record<"none" | live.VoiceReviewStatus, string> = {
+  none: "Ghi mẫu giọng",
+  pending: "Chờ admin xác nhận · ghi lại",
+  approved: "Đã xác nhận · ghi lại",
+  rejected: "Bị từ chối · ghi lại",
+}
+
 export function AccountSettings() {
-  const { role } = useWorkspace()
+  const { role, reloadWorkspace } = useWorkspace()
   const me = getPerson(ME)
+  const [fullname, setFullname] = useState(me.fullName)
+  const [timezone, setTimezone] = useState("Asia/Ho_Chi_Minh")
+  const [language, setLanguage] = useState("vi")
+  const [voice, setVoice] = useState<live.VoiceStatus | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  useEffect(() => {
+    live
+      .getProfile()
+      .then((p) => {
+        if (p.fullname) setFullname(p.fullname)
+        if (p.timezone) setTimezone(p.timezone)
+        if (p.language) setLanguage(p.language)
+      })
+      .catch(() => {})
+    live.voiceStatus().then(setVoice).catch(() => {})
+  }, [])
+
+  const save = async () => {
+    if (!fullname.trim()) return toast.error("Nhập họ tên")
+    setSaving(true)
+    try {
+      await live.updateProfile({ fullname: fullname.trim(), timezone, language })
+      await reloadWorkspace()
+      toast.success("Đã lưu tài khoản")
+    } catch (err) {
+      toast.error("Chưa lưu được", { description: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <>
-      <PageHeader title="Tài khoản" />
+      <PageHeader
+        title="Tài khoản"
+        actions={
+          <Button onClick={save} disabled={saving}>
+            {saving ? "Đang lưu…" : "Lưu"}
+          </Button>
+        }
+      />
       <Panel>
-        <PanelBody className={formGrid}>
+        <PanelBody className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <Field label="Họ tên">
-            <Input value={me.fullName} disabled />
+            <Input value={fullname} onChange={(e) => setFullname(e.target.value)} />
           </Field>
           <Field label="Email">
             <Input value={me.email ?? ""} disabled />
           </Field>
-          <Field label="Vai trò">
+          <Field label="Múi giờ">
+            <NativeSelect value={timezone} onChange={(e) => setTimezone(e.target.value)}>
+              {TIMEZONES.map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field label="Ngôn ngữ">
+            <NativeSelect value={language} onChange={(e) => setLanguage(e.target.value)}>
+              <option value="vi">Tiếng Việt</option>
+              <option value="en">English</option>
+            </NativeSelect>
+          </Field>
+          <Field label="Vai trò hiện tại">
             <Input value={roleProfiles[role].label} disabled />
           </Field>
+          <div className="flex flex-col gap-1.5 text-[13px]">
+            <span className="text-[12.5px] font-semibold text-muted-foreground">Mẫu giọng</span>
+            <Button asChild variant="soft">
+              <Link href="/settings/voice">{voiceButton[voice?.enrolled ? (voice.status ?? "approved") : "none"]}</Link>
+            </Button>
+          </div>
         </PanelBody>
         <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">
-          Họ tên và email do quản trị hệ thống cập nhật.
+          Email là tên đăng nhập nên không đổi ở đây. Mẫu giọng giúp transcript gợi ý đúng tên bạn sau khi admin xác nhận.
         </p>
       </Panel>
       <PasswordPanel />
@@ -206,42 +283,3 @@ export function MembersSettings() {
   )
 }
 
-/* ---------- Tích hợp (§13.7) ---------- */
-
-/**
- * Trello và Telegram cấu hình bằng biến môi trường của integration-service
- * (TRELLO_*, TELEGRAM_*), chưa có màn hình kết nối theo workspace.
- */
-const integrationList = [
-  { name: "Trello", letter: "T", color: "#0C66E4", detail: "Tạo thẻ cho công việc đã duyệt", status: "Cấu hình trên máy chủ" },
-  { name: "Telegram", letter: "T", color: "#229ED9", detail: "Báo công việc mới vào nhóm chat", status: "Cấu hình trên máy chủ" },
-  { name: "Jira", letter: "J", color: "#2684FF", detail: "Đồng bộ issue", status: "Chưa hỗ trợ" },
-]
-
-export function IntegrationSettings() {
-  return (
-    <>
-      <PageHeader title="Tích hợp" />
-      <Panel>
-        <ul className="divide-y">
-          {integrationList.map((i) => (
-            <li key={i.name} className="flex flex-wrap items-center gap-3.5 px-4.5 py-4">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl font-bold text-white" style={{ background: i.color }}>
-                {i.letter}
-              </span>
-              <div className="min-w-40 flex-1">
-                <b className="font-semibold">{i.name}</b>
-                <span className="block text-xs text-muted-foreground">{i.detail}</span>
-              </div>
-              <Badge variant={i.status === "Chưa hỗ trợ" ? "default" : "info"}>{i.status}</Badge>
-            </li>
-          ))}
-        </ul>
-        <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">
-          Token và secret nằm trong biến môi trường của máy chủ, không hiển thị qua giao diện. Kết quả đồng bộ của từng công việc
-          xem trong chi tiết công việc.
-        </p>
-      </Panel>
-    </>
-  )
-}

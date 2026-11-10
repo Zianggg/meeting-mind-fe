@@ -118,3 +118,22 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   }
   return json.data as T
 }
+
+/** Như `api` nhưng trả về nội dung nhị phân (nghe mẫu giọng: thẻ audio không gửi được token). */
+export async function apiBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  let session = getSession()
+  let res = await send(path, options, session)
+  if (res.status === 401 && session) {
+    session = await refresh(session)
+    if (!session) {
+      clearSession()
+      throw new ApiError("Phiên đăng nhập đã hết hạn", 401)
+    }
+    res = await send(path, options, session)
+  }
+  if (!res.ok) {
+    const json = await res.json().catch(() => null)
+    throw new ApiError(json?.message ?? `HTTP ${res.status}`, res.status)
+  }
+  return res.blob()
+}

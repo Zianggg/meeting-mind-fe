@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { Bot, ChevronDown, Mic, Plus, Upload } from "lucide-react"
@@ -24,6 +24,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 import { useViews } from "@/hooks/use-views"
+import * as live from "@/lib/api/live"
 import { ME } from "@/lib/data/people"
 import {
   HOME,
@@ -52,6 +53,7 @@ export function AppSidebar() {
     risks: views.risks.length,
     // Câu hỏi đang chờ chính mình trả lời.
     clarifications: clarifications.filter((c) => c.status === "pending" && c.recipientId === ME).length,
+    pendingVoices: usePendingVoices(access.canAdminWorkspace, pathname),
   }
 
   const closeOnMobile = () => {
@@ -212,3 +214,16 @@ function NavTree({
 
 const navButtonClass =
   "h-9.5 gap-2.5 rounded-lg px-2.5 text-[13.5px] font-medium text-muted-foreground hover:bg-muted hover:text-foreground data-active:bg-sidebar-accent data-active:font-semibold data-active:text-sidebar-accent-foreground [&>svg]:size-4.5"
+
+/** Số mẫu giọng chờ admin xác nhận; hỏi lại khi đổi trang (vừa xác nhận xong thì số giảm). */
+function usePendingVoices(admin: boolean, pathname: string) {
+  const [count, setCount] = useState(0)
+  useEffect(() => {
+    if (!admin) return
+    live
+      .listMemberVoices()
+      .then((list) => setCount(list.filter((v) => v.status === "pending").length))
+      .catch(() => {})
+  }, [admin, pathname])
+  return admin ? count : 0
+}

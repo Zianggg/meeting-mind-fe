@@ -18,10 +18,21 @@ import type { Clarification } from "@/lib/api/live"
 import { ME, getPerson } from "@/lib/data/people"
 import { matchesSearch } from "@/lib/text"
 
-const dateTime = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "2-digit" }) : ""
+const pad = (n: number) => String(n).padStart(2, "0")
 
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }) : "")
+/** "dd/mm" */
+const day = (iso: string | null) => {
+  if (!iso) return ""
+  const d = new Date(iso)
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`
+}
+
+/** "HH:mm dd/mm/yy" */
+const dateTime = (iso: string | null) => {
+  if (!iso) return ""
+  const d = new Date(iso)
+  return `${pad(d.getHours())}:${pad(d.getMinutes())} ${day(iso)}/${String(d.getFullYear()).slice(2)}`
+}
 
 /**
  * Yêu cầu làm rõ đề xuất: việc mình được hỏi (trả lời ở đây) và câu mình đã

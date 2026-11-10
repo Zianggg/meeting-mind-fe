@@ -28,8 +28,9 @@ import {
   toUiUser,
   todayIso,
 } from "@/lib/api/adapters"
-import { api, getSession, saveSession, type Session } from "@/lib/api/client"
+import { api, apiBlob, getSession, saveSession, type Session } from "@/lib/api/client"
 import { setToday } from "@/lib/data/meetings"
+import { ME } from "@/lib/data/people"
 import type {
   ActionItem,
   AgendaItem,
@@ -504,7 +505,13 @@ export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: 
   return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST", body: { versionId } })
 }
 
-export type MinutesEdit = { summary: string; decisions: string[]; openIssues: string[] }
+export type MinutesEdit = {
+  summary: string
+  decisions: string[]
+  openIssues: string[]
+  /** Nội dung từng mục khi biên bản theo mẫu. */
+  sections?: { title: string; content: string }[]
+}
 
 /** Người ghi sửa biên bản nháp của bản ghi mình. */
 export const updateMinutes = (meetingId: string, versionId: string, edit: MinutesEdit) =>
@@ -520,7 +527,123 @@ export const setMeetingRecorder = (meetingId: string, userId: string | null) =>
 
 /* ---------- Giọng nói của tôi ---------- */
 
-export type VoiceStatus = { enrolled: boolean; sampleCount?: number; seconds?: number; consentAt?: string; updatedAt?: string }
+export type VoiceReviewStatus = "pending" | "approved" | "rejected"
+export type VoiceQuality = "good" | "short" | "noisy"
+
+export type VoiceStatus = {
+  enrolled: boolean
+  status?: VoiceReviewStatus
+  quality?: VoiceQuality | null
+  sampleCount?: number
+  seconds?: number
+  consentAt?: string
+  updatedAt?: string
+  hasSamples?: boolean
+}
+
+/** Mẫu giọng của một thành viên (màn admin). */
+export type MemberVoice = Required<Pick<VoiceStatus, "status" | "sampleCount" | "seconds" | "consentAt">> & {
+  userId: string
+  quality: VoiceQuality | null
+  updatedAt: string | null
+  hasSamples: boolean
+  reviewedById: string | null
+  reviewedAt: string | null
+}
+
+export const listMemberVoices = () =>
+  api<MemberVoice[]>("/voice-profiles", { query: { workspaceId: workspaceId() } }).then((list) =>
+    list.map((v) => ({ ...v, userId: toUiUser(v.userId)!, reviewedById: toUiUser(v.reviewedById) }))
+  )
+
+export const reviewMemberVoice = (userId: string, approve: boolean) =>
+  api<MemberVoice>(`/voice-profiles/${toApiUser(userId)}/review`, { method: "POST", body: { workspaceId: workspaceId(), approve } })
+
+export const deleteMemberVoice = (userId: string) =>
+  api(`/voice-profiles/${toApiUser(userId)}`, { method: "DELETE", query: { workspaceId: workspaceId() } })
+
+/** Mẫu đọc thứ `index` (từ 0): của mình, hoặc của thành viên khi là admin. */
+export const voiceSample = (index: number, userId?: string) =>
+  userId && userId !== ME
+    ? apiBlob(`/voice-profiles/${toApiUser(userId)}/samples/${index}`, { query: { workspaceId: workspaceId() } })
+    : apiBlob(`/me/voice/samples/${index}`)
+
+/* ---------- Tài khoản ---------- */
+
+export type Profile = { fullname?: string; email?: string; timezone?: string | null; language?: string | null }
+
+export const getProfile = () => api<Profile>("/user/me")
+
+export const updateProfile = (patch: { fullname?: string; timezone?: string; language?: string }) =>
+  api<Profile>("/user/me", { method: "PUT", body: patch })
+
+/* ---------- Nhật ký hoạt động ---------- */
+
+export type ActivityType =
+  | "permission_granted"
+  | "speaker_assigned"
+  | "minutes_edited"
+  | "minutes_approved"
+  | "task_approved"
+  | "assignee_changed"
+  | "integration_connected"
+  | "sync_failed"
+  | "retention_changed"
+  | "voice_reviewed"
+  | "template_changed"
+
+export type ActivityEntry = { id: string; at: string; actorId: string | null; type: ActivityType; target: string; meetingId?: string | null }
+
+export const listActivity = (type?: ActivityType) =>
+  api<{ _id: string; createdAt: string; actorId?: string | null; type: ActivityType; target: string; meetingId?: string | null }[]>(
+    "/workflow/activity",
+    { query: { workspaceId: workspaceId(), type } }
+  ).then((rows) =>
+    rows.map((r) => ({ id: r._id, at: r.createdAt, actorId: toUiUser(r.actorId), type: r.type, target: r.target, meetingId: r.meetingId }))
+  )
+
+/* ---------- Tích hợp ---------- */
+
+export type IntegrationStatus = {
+  providers: { key: "trello" | "telegram"; status: "connected" | "not_configured" | "error" | "unknown"; failed: number; lastSyncAt: string | null }[]
+  history: {
+    taskId: string
+    title: string
+    projectId: string | null
+    provider: "trello" | "telegram"
+    status: "synced" | "failed" | "skipped"
+    externalId: string | null
+    externalUrl: string | null
+    error: string | null
+    syncedAt: string | null
+  }[]
+}
+
+export const getIntegrations = () => api<IntegrationStatus>("/workflow/integrations", { query: { workspaceId: workspaceId() } })
+
+/* ---------- Mẫu biên bản ---------- */
+
+export type MinutesTemplate = { id: string; name: string; sections: string[]; projectIds: string[] }
+
+export const listMinutesTemplates = () =>
+  api<{ _id: string; name: string; sections: string[]; projectIds: string[] }[]>("/workflow/minutes-templates", {
+    query: { workspaceId: workspaceId() },
+  }).then((list) => list.map((t) => ({ id: t._id, name: t.name, sections: t.sections, projectIds: t.projectIds })))
+
+export const saveMinutesTemplate = (template: { id?: string; name: string; sections: string[]; projectIds: string[] }) =>
+  template.id
+    ? api(`/workflow/minutes-templates/${template.id}`, {
+        method: "PUT",
+        body: { name: template.name, sections: template.sections, projectIds: template.projectIds },
+      })
+    : api("/workflow/minutes-templates", {
+        method: "POST",
+        body: { workspaceId: workspaceId(), name: template.name, sections: template.sections, projectIds: template.projectIds },
+      })
+
+export const duplicateMinutesTemplate = (id: string) => api(`/workflow/minutes-templates/${id}/duplicate`, { method: "POST" })
+
+export const deleteMinutesTemplate = (id: string) => api(`/workflow/minutes-templates/${id}`, { method: "DELETE" })
 
 export const voiceStatus = () => api<VoiceStatus>("/me/voice")
 
