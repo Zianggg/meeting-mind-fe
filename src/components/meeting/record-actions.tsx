@@ -1,8 +1,9 @@
 "use client"
 
+import Link from "next/link"
+
 import { useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import type { Meeting } from "@/lib/data/types"
 
@@ -14,12 +15,17 @@ export function canRecord(meeting: Meeting, canCreate: boolean) {
 export function RecordActions({ meeting }: { meeting: Meeting }) {
   const { openDialog } = useUi()
   const rec = useRecording()
+  // Cuộc họp này đã có phiên ghi (sẵn sàng hoặc đang ghi): quay lại màn ghi âm.
   if (rec.session?.meetingId === meeting.id) {
-    return <Badge variant="bad">{rec.phase === "uploading" ? "Đang tải bản ghi lên…" : "● Đang ghi âm"}</Badge>
+    return (
+      <Button asChild variant="destructive">
+        <Link href="/record">{rec.phase === "ready" ? "Mở màn ghi âm" : "● Đang ghi · mở màn ghi âm"}</Link>
+      </Button>
+    )
   }
   return (
     <>
-      <Button variant="destructive" onClick={() => openDialog({ kind: "record", meetingId: meeting.id })} disabled={rec.active}>
+      <Button variant="destructive" onClick={() => openDialog({ kind: "record", meetingId: meeting.id })} disabled={rec.busy}>
         ● Bắt đầu ghi âm
       </Button>
       <Button variant="soft" onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>

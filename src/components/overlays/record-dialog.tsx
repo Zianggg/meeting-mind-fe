@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
+import { useRouter } from "next/navigation"
 import { Mic, Play, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
@@ -25,7 +26,7 @@ const NO_MIC_HTTP =
 export const micAvailable = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia
 
 /** Mức âm thật của micro, vẽ thành cột chạy từ phải sang trái. */
-function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; bars?: number }) {
+export function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; bars?: number }) {
   const [levels, setLevels] = useState<number[]>(() => Array(bars).fill(0))
   useEffect(() => {
     if (!stream) return
@@ -54,8 +55,9 @@ function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; bars?: nu
   )
 }
 
-/** Bắt đầu ghi âm cho cuộc họp đang mở: chọn micro, nghe thử, rồi ghi. */
+/** Bắt đầu ghi âm cho cuộc họp đang mở: chọn micro, nghe thử, rồi vào màn ghi âm. */
 export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClose: () => void }) {
+  const router = useRouter()
   const meeting = useWorkspace().meetings.find((m) => m.id === meetingId)
   const recording = useRecording()
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
@@ -119,8 +121,10 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
 
   const start = () => {
     playerRef.current?.pause()
-    void recording.start(meeting, deviceId)
+    const label = devices.find((d) => d.deviceId === deviceId)?.label || "Micro mặc định của máy"
+    recording.prepare(meeting, deviceId, label)
     onClose()
+    router.push("/record")
   }
 
   return (
@@ -134,8 +138,8 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant="destructive" onClick={start} disabled={!supported || !!micError || recording.active}>
-            ● Bắt đầu ghi âm
+          <Button variant="destructive" onClick={start} disabled={!supported || !!micError || recording.busy}>
+            Vào màn ghi âm
           </Button>
         </>
       }

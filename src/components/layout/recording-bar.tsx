@@ -1,17 +1,22 @@
 "use client"
 
 import Link from "next/link"
-import { Download, Pause, Play, RotateCcw, Square, Trash2 } from "lucide-react"
+import { usePathname } from "next/navigation"
+import { Maximize2, Pause, Play, Square } from "lucide-react"
 import { cn } from "cn"
 
 import { useRecording } from "@/components/providers/recording-store"
 import { Button } from "@/components/ui/button"
 import { hhmmss } from "@/lib/format"
 
-/** Thanh ghi âm nổi ở cuối màn hình, hiện ở mọi trang khi đang ghi hoặc chưa tải lên xong. */
+/**
+ * Thanh ghi âm nổi ở cuối màn hình khi rời màn ghi âm mà vẫn đang ghi hoặc chưa
+ * tải bản ghi lên xong, để quay lại được và không quên đang ghi.
+ */
 export function RecordingBar() {
   const rec = useRecording()
-  if (!rec.active || !rec.session) return null
+  const pathname = usePathname()
+  if (!rec.busy || !rec.session || pathname === "/record") return null
   const { phase, session } = rec
 
   return (
@@ -34,45 +39,33 @@ export function RecordingBar() {
             {phase === "uploading" && "Đang tải lên…"}
             {phase === "failed" && "Tải lên lỗi"}
           </span>{" "}
-          ·{" "}
-          <Link href={`/meetings/${session.meetingId}`} className="text-primary-text hover:underline">
-            {session.title}
-          </Link>
-          {phase === "failed" && rec.error && <span className="block text-xs text-bad">{rec.error}</span>}
+          · {session.title}
         </span>
-
-        {(phase === "recording" || phase === "paused") && (
-          <div className="flex gap-1.5">
-            <Button variant="outline" size="sm" onClick={rec.togglePause}>
-              {phase === "paused" ? (
-                <>
-                  <Play /> Ghi tiếp
-                </>
-              ) : (
-                <>
-                  <Pause /> Tạm dừng
-                </>
-              )}
-            </Button>
-            <Button variant="destructive" size="sm" onClick={rec.stop}>
-              <Square /> Kết thúc &amp; tải lên
-            </Button>
-          </div>
-        )}
-
-        {phase === "failed" && (
-          <div className="flex gap-1.5">
-            <Button size="sm" onClick={rec.retryUpload}>
-              <RotateCcw /> Thử lại
-            </Button>
-            <Button variant="outline" size="sm" onClick={rec.download}>
-              <Download /> Lưu về máy
-            </Button>
-            <Button variant="ghost" size="sm" onClick={rec.discard} aria-label="Bỏ bản ghi">
-              <Trash2 />
-            </Button>
-          </div>
-        )}
+        <div className="flex gap-1.5">
+          {(phase === "recording" || phase === "paused") && (
+            <>
+              <Button variant="outline" size="sm" onClick={rec.togglePause}>
+                {phase === "paused" ? (
+                  <>
+                    <Play /> Ghi tiếp
+                  </>
+                ) : (
+                  <>
+                    <Pause /> Tạm dừng
+                  </>
+                )}
+              </Button>
+              <Button variant="destructive" size="sm" onClick={rec.stop}>
+                <Square /> Kết thúc
+              </Button>
+            </>
+          )}
+          <Button asChild variant="soft" size="sm">
+            <Link href="/record">
+              <Maximize2 /> Màn ghi âm
+            </Link>
+          </Button>
+        </div>
       </div>
     </div>
   )

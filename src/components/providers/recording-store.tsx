@@ -6,19 +6,24 @@ import { toast } from "sonner"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
 import * as live from "@/lib/api/live"
-import type { Meeting } from "@/lib/data/types"
+import { ME } from "@/lib/data/people"
+import type { Meeting, NoteType } from "@/lib/data/types"
+import { hhmmss } from "@/lib/format"
 
 /**
  * Ghi âm cuộc họp trực tiếp ngay trên trình duyệt: thu micro bằng MediaRecorder,
  * kết thúc thì tải tệp lên như "Tải tệp ghi âm" (phiên âm, phân tích ở backend).
  *
- * Nằm ở cấp app-shell để chuyển trang vẫn ghi tiếp. Bản ghi giữ trong bộ nhớ
- * trình duyệt tới khi tải lên xong; tải lỗi thì giữ lại để thử lại hoặc lưu về máy.
+ * Luồng: chọn micro (hộp thoại) → màn ghi âm ở trạng thái "sẵn sàng" → bấm nút đỏ
+ * để ghi. Nằm ở cấp app-shell để chuyển trang vẫn ghi tiếp. Bản ghi giữ trong bộ
+ * nhớ trình duyệt tới khi tải lên xong; tải lỗi thì giữ lại để thử lại hoặc lưu về máy.
  */
 
-export type RecordingPhase = "idle" | "recording" | "paused" | "uploading" | "failed"
+export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "uploading" | "failed"
 
-type Session = { meetingId: string; title: string }
+type Session = { meetingId: string; title: string; deviceId: string; micLabel: string }
+export type SessionNote = { type: NoteType; body: string; at: string }
+export type LiveLine = { text: string; at: string }
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
 function pickMimeType() {
@@ -30,13 +35,39 @@ function pickMimeType() {
 
 const extensionOf = (mime: string) => (mime.startsWith("audio/mp4") ? "m4a" : "webm")
 
+/* ---------- Nhận dạng giọng nói của trình duyệt (phiên âm trực tiếp) ---------- */
+
+type SpeechResult = { isFinal: boolean; 0: { transcript: string } }
+type SpeechRecognitionLike = {
+  lang: string
+  continuous: boolean
+  interimResults: boolean
+  onresult: ((e: { resultIndex: number; results: ArrayLike<SpeechResult> }) => void) | null
+  onerror: ((e: { error: string }) => void) | null
+  onend: (() => void) | null
+  start(): void
+  abort(): void
+}
+
+/** Chrome, Edge, Safari có; Firefox chưa có. */
+export function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | undefined {
+  if (typeof window === "undefined") return undefined
+  const w = window as unknown as Record<string, unknown>
+  return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => SpeechRecognitionLike) | undefined
+}
+
 function useRecordingState() {
   const router = useRouter()
-  const { reloadWorkspace } = useWorkspace()
+  const { reloadWorkspace, addNotes } = useWorkspace()
   const [phase, setPhase] = useState<RecordingPhase>("idle")
   const [session, setSession] = useState<Session | null>(null)
   const [seconds, setSeconds] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [stream, setStream] = useState<MediaStream | null>(null)
+  const [notes, setNotes] = useState<SessionNote[]>([])
+  const [liveTranscript, setLiveTranscript] = useState(false)
+  const [lines, setLines] = useState<LiveLine[]>([])
+  const [interim, setInterim] = useState("")
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -46,28 +77,67 @@ function useRecordingState() {
   const elapsedRef = useRef(0)
   const resumedAtRef = useRef(0)
 
+  const elapsedSeconds = () =>
+    Math.floor((elapsedRef.current + (recorderRef.current?.state === "recording" ? Date.now() - resumedAtRef.current : 0)) / 1000)
+
   // Đồng hồ tính theo thời gian thật nên không trôi khi tab bị trình duyệt làm chậm.
   useEffect(() => {
     if (phase !== "recording") return
-    const id = setInterval(() => {
-      setSeconds(Math.floor((elapsedRef.current + Date.now() - resumedAtRef.current) / 1000))
-    }, 500)
+    const id = setInterval(() => setSeconds(elapsedSeconds()), 500)
     return () => clearInterval(id)
   }, [phase])
 
   // Đóng tab khi đang ghi hoặc chưa tải lên là mất bản ghi: hỏi lại trước.
   useEffect(() => {
-    if (phase === "idle") return
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault()
-    }
+    if (phase === "idle" || phase === "ready") return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
   }, [phase])
 
+  // Phiên âm trực tiếp: chỉ chạy khi đang ghi. Trình duyệt tự dừng nhận dạng sau
+  // một lúc im lặng nên cần khởi động lại; bản chính thức vẫn do Whisper làm sau.
+  useEffect(() => {
+    const Ctor = speechRecognitionCtor()
+    if (!liveTranscript || phase !== "recording" || !Ctor) return
+    let running = true
+    const recognition = new Ctor()
+    recognition.lang = "vi-VN"
+    recognition.continuous = true
+    recognition.interimResults = true
+    recognition.onresult = (e) => {
+      let pending = ""
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i]
+        const text = r[0].transcript.trim()
+        if (!text) continue
+        if (r.isFinal) setLines((l) => [...l, { text, at: hhmmss(elapsedSeconds()) }])
+        else pending += `${text} `
+      }
+      setInterim(pending.trim())
+    }
+    recognition.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        running = false
+        setLiveTranscript(false)
+        toast.error("Trình duyệt không cho phiên âm trực tiếp", { description: "Bản ghi vẫn được phiên âm sau khi kết thúc." })
+      }
+    }
+    recognition.onend = () => {
+      if (running) recognition.start()
+    }
+    recognition.start()
+    return () => {
+      running = false
+      recognition.abort()
+      setInterim("")
+    }
+  }, [liveTranscript, phase])
+
   const releaseMic = () => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
+    setStream(null)
   }
 
   const reset = useCallback(() => {
@@ -78,6 +148,9 @@ function useRecordingState() {
     elapsedRef.current = 0
     setSeconds(0)
     setError(null)
+    setNotes([])
+    setLines([])
+    setInterim("")
     setSession(null)
     setPhase("idle")
   }, [])
@@ -106,48 +179,82 @@ function useRecordingState() {
       session,
       seconds,
       error,
+      stream,
+      notes,
+      liveTranscript,
+      lines,
+      interim,
+      /** Đã chọn cuộc họp (sẵn sàng, đang ghi hoặc chưa tải lên xong). */
       active: phase !== "idle",
+      /** Đang thu hoặc có bản ghi chưa tải lên: không được đổi cuộc họp. */
+      busy: phase !== "idle" && phase !== "ready",
 
-      /** Bắt đầu ghi cho một cuộc họp; deviceId rỗng là micro mặc định. */
-      async start(meeting: Meeting, deviceId: string) {
-        if (phase !== "idle") return toast.error("Đang có một bản ghi chưa xong")
+      /** Chọn cuộc họp và micro, vào trạng thái sẵn sàng (chưa ghi). */
+      prepare(meeting: Meeting, deviceId: string, micLabel: string) {
+        if (phase !== "idle" && phase !== "ready") return toast.error("Đang có một bản ghi chưa xong")
+        setSession({ meetingId: meeting.id, title: meeting.title, deviceId, micLabel })
+        setNotes([])
+        setLines([])
+        setSeconds(0)
+        setPhase("ready")
+      },
+
+      /** Bắt đầu ghi (từ trạng thái sẵn sàng). */
+      async start() {
+        if (phase !== "ready" || !session) return
         if (!navigator.mediaDevices?.getUserMedia) return toast.error("Trình duyệt chỉ cho ghi âm trên trang HTTPS")
-        let stream: MediaStream
+        let media: MediaStream
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true })
+          media = await navigator.mediaDevices.getUserMedia({
+            audio: session.deviceId ? { deviceId: { exact: session.deviceId } } : true,
+          })
         } catch (err) {
           toast.error("Không mở được micro", { description: err instanceof Error ? err.message : String(err) })
           return
         }
         const mimeType = pickMimeType()
-        const recorder = new MediaRecorder(stream, mimeType ? { mimeType, audioBitsPerSecond: 64000 } : undefined)
+        const recorder = new MediaRecorder(media, mimeType ? { mimeType, audioBitsPerSecond: 64000 } : undefined)
         chunksRef.current = []
         recorder.ondataavailable = (e) => {
           if (e.data.size) chunksRef.current.push(e.data)
         }
         // Mỗi 5 giây lấy một khúc: trình duyệt treo giữa chừng vẫn còn phần đã ghi.
         recorder.start(5000)
-        streamRef.current = stream
+        streamRef.current = media
         recorderRef.current = recorder
         elapsedRef.current = 0
         resumedAtRef.current = Date.now()
+        setStream(media)
         setSeconds(0)
-        setSession({ meetingId: meeting.id, title: meeting.title })
         setPhase("recording")
+        toast("Bắt đầu ghi âm")
       },
 
       togglePause() {
         const recorder = recorderRef.current
         if (!recorder) return
         if (recorder.state === "recording") {
-          recorder.pause()
           elapsedRef.current += Date.now() - resumedAtRef.current
+          recorder.pause()
+          setSeconds(Math.floor(elapsedRef.current / 1000))
           setPhase("paused")
         } else if (recorder.state === "paused") {
           recorder.resume()
           resumedAtRef.current = Date.now()
           setPhase("recording")
         }
+      },
+
+      setLiveTranscript,
+
+      /** Ghi chú cá nhân tại mốc đang ghi, lưu ngay vào cuộc họp (không chờ tải bản ghi). */
+      addNote(type: NoteType, body: string) {
+        if (!session) return
+        const at = hhmmss(elapsedSeconds())
+        setNotes((n) => [...n, { type, body, at }])
+        addNotes(session.meetingId, [
+          { id: `rec-${Date.now()}`, type, at, authorId: ME, visibility: "private", body, allowInMinutes: false },
+        ])
       },
 
       /** Kết thúc ghi rồi tải lên cuộc họp. */
@@ -165,6 +272,7 @@ function useRecordingState() {
           fileRef.current = file
           void upload(session, file)
         }
+        if (recorder.state === "recording") elapsedRef.current += Date.now() - resumedAtRef.current
         recorder.stop()
       },
 
@@ -184,7 +292,7 @@ function useRecordingState() {
         setTimeout(() => URL.revokeObjectURL(url), 1000)
       },
 
-      /** Bỏ bản ghi (đang ghi hoặc tải lỗi). */
+      /** Bỏ bản ghi (sẵn sàng, đang ghi hoặc tải lỗi). */
       discard() {
         const recorder = recorderRef.current
         if (recorder && recorder.state !== "inactive") {
@@ -194,7 +302,7 @@ function useRecordingState() {
         reset()
       },
     }),
-    [phase, session, seconds, error, upload, reset]
+    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, upload, reset, addNotes]
   )
 }
 
