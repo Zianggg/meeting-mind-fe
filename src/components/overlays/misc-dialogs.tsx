@@ -283,6 +283,25 @@ export function IgnoreRiskDialog({ riskKey, title, onClose }: { riskKey: string;
   )
 }
 
+export function RejectMinutesDialog({ meetingId, onClose }: { meetingId: string; onClose: Close }) {
+  const { meetings, rejectMinutes } = useWorkspace()
+  const meeting = meetings.find((m) => m.id === meetingId)
+  return (
+    <ReasonDialog
+      title="Không duyệt biên bản"
+      label={`Lý do · ${meeting?.title ?? "Cuộc họp"}`}
+      placeholder="VD: Thiếu quyết định về ngân sách, ghi sai người phụ trách…"
+      confirm="Không duyệt"
+      icon={Ban}
+      onClose={onClose}
+      onConfirm={(reason) => {
+        rejectMinutes(meetingId, reason)
+        toast("Đã trả biên bản về nháp", { description: "Người tạo cuộc họp sẽ thấy lý do." })
+      }}
+    />
+  )
+}
+
 export function BlockReasonDialog({ taskId, onClose }: { taskId: string; onClose: Close }) {
   const { tasks, moveTask } = useWorkspace()
   const task = tasks.find((t) => t.id === taskId)

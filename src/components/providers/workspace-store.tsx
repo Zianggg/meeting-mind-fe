@@ -91,7 +91,12 @@ function useWorkspaceState(initialRole: UiRole) {
       // Giữ đề xuất đã nạp kèm transcript (có mốc thời gian câu nguồn) của cuộc họp đang mở.
       setData((d) => ({
         ...d,
-        meetings,
+        // Danh sách chỉ biết người tạo; giữ người tham dự đã nạp kèm chi tiết,
+        // không thì mỗi lần nạp lại định kỳ danh sách tham dự bị rút về một người.
+        meetings: meetings.map((m) => {
+          const prev = d.meetings.find((x) => x.id === m.id)
+          return prev && prev.participants.length > m.participants.length ? { ...m, participants: prev.participants } : m
+        }),
         tasks,
         reviews: reviews.map((r) => {
           const loaded = d.reviews.find((x) => x.id === r.id)
@@ -276,6 +281,10 @@ function useWorkspaceState(initialRole: UiRole) {
         const from = data.meetings.find((m) => m.id === id)?.minutesStatus
         if (!from) return
         remote(() => live.changeMinutesStatus(id, from, status), () => reloadMeeting(id))
+      },
+      /** Không duyệt biên bản, kèm lý do. */
+      rejectMinutes(id: string, reason: string) {
+        remote(() => live.rejectMinutes(id, reason), () => reloadMeeting(id))
       },
       /** Phân tích lại để biên bản và đề xuất dùng tên người nói vừa gán. */
       reanalyze(meetingId: string) {

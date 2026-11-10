@@ -14,6 +14,7 @@ export type DialogState =
   | { kind: "share"; meetingId: string }
   | { kind: "ignore-risk"; riskKey: string; title: string }
   | { kind: "block-reason"; taskId: string }
+  | { kind: "reject-minutes"; meetingId: string }
 
 type UiStore = {
   taskId: string | null

@@ -1,6 +1,6 @@
 "use client"
 
-import { FileText } from "lucide-react"
+import { CircleAlert, FileText } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
@@ -46,7 +46,7 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
   }
 
   const index = steps.findIndex((s) => s.key === status)
-  const canApprove = access.canManageMeeting(meeting)
+  const canApprove = access.canApproveMinutes(meeting)
   const canEdit = access.canEditTranscript(meeting)
   const change = (next: MinutesStatus, message: string) => {
     setMinutesStatus(meeting.id, next)
@@ -72,11 +72,13 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
           ))}
         </ol>
         <div className="ml-auto flex flex-wrap gap-2">
-          {status === "draft" && canEdit && <Button onClick={() => change("pending_approval", "Đã gửi duyệt")}>Gửi duyệt</Button>}
-          {status === "pending_approval" && canApprove && (
+          {status === "draft" && canEdit && !canApprove && (
+            <Button onClick={() => change("pending_approval", "Đã gửi duyệt")}>Gửi duyệt</Button>
+          )}
+          {status !== "approved" && canApprove && (
             <>
-              <Button variant="destructive" onClick={() => change("draft", "Đã trả về bản nháp")}>
-                Từ chối
+              <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
+                Không duyệt
               </Button>
               <Button onClick={() => change("approved", "Biên bản đã duyệt · chuyển sang Đã hoàn tất")}>Duyệt biên bản</Button>
             </>
@@ -97,6 +99,21 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
           )}
         </div>
       </div>
+
+      {live?.rejected && (
+        <div role="status" className="mb-4 flex gap-2.5 rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-[13.5px]">
+          <CircleAlert className="mt-0.5 size-4.5 shrink-0 text-bad" />
+          <p>
+            <span className="font-semibold text-bad">
+              Không duyệt{live.rejected.by ? ` · ${getPerson(live.rejected.by).fullName}` : ""}
+            </span>
+            {" · "}
+            {new Date(live.rejected.at).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}
+            <br />
+            {live.rejected.reason}
+          </p>
+        </div>
+      )}
 
       <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <Panel>

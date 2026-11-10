@@ -69,6 +69,12 @@ export function createAccess(role: UiRole) {
   const canManageMeeting = (meeting: Meeting) =>
     meeting.projectId ? canManageProject(meeting.projectId) : meeting.createdById === ME
 
+  /**
+   * Duyệt / không duyệt biên bản: PM của dự án hoặc Owner/Admin. Thành viên tự
+   * tạo cuộc họp ngoài dự án không tự duyệt được (khớp backend).
+   */
+  const canApproveMinutes = (meeting: Meeting) => isAdmin || canManageProject(meeting.projectId)
+
   /** Sửa transcript, gán tên người nói: PM/Admin hoặc người tạo cuộc họp (§13.4). */
   const canEditTranscript = (meeting: Meeting) =>
     canManageMeeting(meeting) || (meeting.createdById === ME && canViewMeeting(meeting))
@@ -100,6 +106,7 @@ export function createAccess(role: UiRole) {
     canManageProject,
     canViewMeeting,
     canManageMeeting,
+    canApproveMinutes,
     canEditTranscript,
     canUpdateTaskStatus,
     canPlanTask,

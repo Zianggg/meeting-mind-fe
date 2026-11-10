@@ -4,6 +4,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Search } from "lucide-react"
 
+import { NotificationBell } from "@/components/layout/notification-bell"
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group"
 import { Kbd } from "@/components/ui/kbd"
 import { SidebarTrigger } from "@/components/ui/sidebar"
@@ -61,6 +62,7 @@ export function AppTopbar() {
           </InputGroupAddon>
         </InputGroup>
       </form>
+      <NotificationBell />
     </header>
   )
 }

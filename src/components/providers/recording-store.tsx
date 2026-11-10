@@ -23,8 +23,16 @@ export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "upload
 
 type Session = { meetingId: string; title: string; deviceId: string; micLabel: string }
 export type SessionNote = { type: NoteType; body: string; at: string }
-/** Nhận dạng của trình duyệt không biết ai nói: người ghi chọn, null = chưa rõ. */
-export type LiveLine = { text: string; at: string; speakerId: string | null }
+/**
+ * Nhận dạng của trình duyệt không biết ai nói: người ghi chọn người đang nói.
+ * `speakerId` là id thành viên, hoặc khoá "Người nói N" (GUEST_PREFIX) khi
+ * chưa xác định được — đặt tên lại được.
+ */
+export type LiveLine = { text: string; at: string; speakerId: string }
+export type GuestSpeaker = { key: string; name: string }
+
+export const GUEST_PREFIX = "spk-"
+const guestNo = (n: number): GuestSpeaker => ({ key: `${GUEST_PREFIX}${n}`, name: `Người nói ${n}` })
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
 function pickMimeType() {
@@ -69,9 +77,10 @@ function useRecordingState() {
   const [liveTranscript, setLiveTranscript] = useState(false)
   const [lines, setLines] = useState<LiveLine[]>([])
   const [interim, setInterim] = useState("")
-  const [speaker, setSpeakerState] = useState<string | null>(null)
+  const [guests, setGuests] = useState<GuestSpeaker[]>([guestNo(1)])
+  const [speaker, setSpeakerState] = useState(guestNo(1).key)
   // Câu mới gắn người đang nói lúc câu đó xong, đọc trong onresult nên cần ref.
-  const speakerRef = useRef<string | null>(null)
+  const speakerRef = useRef(guestNo(1).key)
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -155,8 +164,9 @@ function useRecordingState() {
     setNotes([])
     setLines([])
     setInterim("")
-    speakerRef.current = null
-    setSpeakerState(null)
+    speakerRef.current = guestNo(1).key
+    setSpeakerState(guestNo(1).key)
+    setGuests([guestNo(1)])
     setSession(null)
     setPhase("idle")
   }, [])
@@ -191,6 +201,7 @@ function useRecordingState() {
       lines,
       interim,
       speaker,
+      guests,
       /** Đã chọn cuộc họp (sẵn sàng, đang ghi hoặc chưa tải lên xong). */
       active: phase !== "idle",
       /** Đang thu hoặc có bản ghi chưa tải lên: không được đổi cuộc họp. */
@@ -202,6 +213,9 @@ function useRecordingState() {
         setSession({ meetingId: meeting.id, title: meeting.title, deviceId, micLabel })
         setNotes([])
         setLines([])
+        setGuests([guestNo(1)])
+        speakerRef.current = guestNo(1).key
+        setSpeakerState(guestNo(1).key)
         setSeconds(0)
         setPhase("ready")
       },
@@ -255,14 +269,28 @@ function useRecordingState() {
       setLiveTranscript,
 
       /** Người đang nói: các câu phiên âm trực tiếp sau đó gắn người này. */
-      setSpeaker(id: string | null) {
+      setSpeaker(id: string) {
         speakerRef.current = id
         setSpeakerState(id)
       },
 
       /** Sửa người nói của một câu đã phiên âm. */
-      setLineSpeaker(index: number, id: string | null) {
+      setLineSpeaker(index: number, id: string) {
         setLines((l) => l.map((line, i) => (i === index ? { ...line, speakerId: id } : line)))
+      },
+
+      /** Thêm "Người nói N" khi có người chưa xác định; trả về khoá để gắn ngay. */
+      addGuest() {
+        const next = guestNo(guests.length + 1)
+        setGuests((g) => [...g, next])
+        return next.key
+      },
+
+      /** Đặt tên cho "Người nói N": mọi câu của người đó đổi theo. */
+      renameGuest(key: string, name: string) {
+        const trimmed = name.trim()
+        if (!trimmed) return
+        setGuests((g) => g.map((x) => (x.key === key ? { ...x, name: trimmed } : x)))
       },
 
       /** Ghi chú cá nhân tại mốc đang ghi, lưu ngay vào cuộc họp (không chờ tải bản ghi). */
@@ -320,7 +348,7 @@ function useRecordingState() {
         reset()
       },
     }),
-    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, upload, reset, addNotes]
+    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, guests, upload, reset, addNotes]
   )
 }
 

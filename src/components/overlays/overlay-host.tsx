@@ -6,6 +6,7 @@ import {
   IgnoreRiskDialog,
   InviteDialog,
   NewProjectDialog,
+  RejectMinutesDialog,
   ShareDialog,
 } from "@/components/overlays/misc-dialogs"
 import { RecordDialog } from "@/components/overlays/record-dialog"
@@ -30,6 +31,7 @@ export function OverlayHost() {
         <IgnoreRiskDialog riskKey={dialog.riskKey} title={dialog.title} onClose={closeDialog} />
       )}
       {dialog?.kind === "block-reason" && <BlockReasonDialog taskId={dialog.taskId} onClose={closeDialog} />}
+      {dialog?.kind === "reject-minutes" && <RejectMinutesDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
     </>
   )
 }

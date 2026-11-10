@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
-import { AlignLeft, Download, Mic, Pause, Play, RotateCcw, Square, Star, Trash2 } from "lucide-react"
+import { AlignLeft, Download, Mic, Pause, Pencil, Play, Plus, RotateCcw, Square, Star, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
 import { noteTypeMeta } from "@/components/meeting/notes-tab"
 import { MicLevel } from "@/components/overlays/record-dialog"
-import { speechRecognitionCtor, useRecording } from "@/components/providers/recording-store"
+import { GUEST_PREFIX, type GuestSpeaker, speechRecognitionCtor, useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -19,9 +19,11 @@ import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
@@ -33,32 +35,45 @@ import { hhmmss } from "@/lib/format"
 
 const noteTypes: NoteType[] = ["info", "decision", "action", "question", "idea"]
 
-const UNKNOWN = "__unknown"
+const isGuest = (id: string) => id.startsWith(GUEST_PREFIX)
 
-/** Chip người nói như transcript: chữ cái đầu + tên; chưa rõ thì viền đứt. */
-function SpeakerChip({ id, className }: { id: string | null; className?: string }) {
+/** Tên hiện trên chip: thành viên theo hồ sơ, "Người nói N" theo tên người ghi đặt. */
+function speakerName(id: string, guests: GuestSpeaker[]) {
+  return isGuest(id) ? (guests.find((g) => g.key === id)?.name ?? "Người nói") : getPerson(id).name
+}
+
+/** Chip người nói như transcript: chữ cái đầu + tên; người chưa xác định đánh số. */
+function SpeakerChip({ id, guests, className }: { id: string; guests: GuestSpeaker[]; className?: string }) {
+  const guest = isGuest(id)
   return (
     <span
       className={cn(
-        "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-0.75 text-[12.5px] font-semibold whitespace-nowrap",
-        id ? "bg-muted" : "border border-dashed text-muted-foreground",
+        "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full bg-muted pr-2.5 pl-0.75 text-[12.5px] font-semibold whitespace-nowrap",
         className
       )}
     >
-      {id ? (
-        <PersonAvatar id={id} size="xs" />
+      {guest ? (
+        <span className="grid size-5 place-items-center rounded-full bg-card text-[10px] text-muted-foreground ring-1 ring-border">
+          {id.slice(GUEST_PREFIX.length)}
+        </span>
       ) : (
-        <span className="grid size-5 place-items-center rounded-full bg-muted text-[10px]">?</span>
+        <PersonAvatar id={id} size="xs" />
       )}
-      {id ? getPerson(id).name : "Chưa rõ"}
+      {speakerName(id, guests)}
     </span>
   )
 }
 
 /** Người trong cuộc họp; cuộc họp chưa mời ai thì lấy cả workspace. */
 function useSpeakers(meetingId: string) {
-  const { meetings } = useWorkspace()
-  const invited = meetings.find((m) => m.id === meetingId)?.participants.map((p) => p.userId) ?? []
+  const { meetings, loadMeeting } = useWorkspace()
+  const meeting = meetings.find((m) => m.id === meetingId)
+  // Danh sách cuộc họp chỉ biết người tạo: nạp chi tiết để có đủ người được mời.
+  useEffect(() => {
+    if (meeting) void loadMeeting(meeting)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp khi đổi cuộc họp
+  }, [meeting?.id, loadMeeting])
+  const invited = meeting?.participants.map((p) => p.userId) ?? []
   const pool = invited.length
     ? invited
     : [ME, ...workspaceMembers.filter((m) => m.status === "active" && m.userId !== ME).map((m) => m.userId)]
@@ -86,6 +101,12 @@ export function RecordView() {
   const scrollRef = useRef<HTMLDivElement>(null)
   const speechSupported = !!speechRecognitionCtor()
   const speakers = useSpeakers(rec.session?.meetingId ?? "")
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [nameDraft, setNameDraft] = useState("")
+  const saveName = () => {
+    if (renaming) rec.renameGuest(renaming, nameDraft)
+    setRenaming(null)
+  }
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
@@ -228,20 +249,56 @@ export function RecordView() {
             />
           </PanelHeader>
           {speechSupported && rec.liveTranscript && (
-            <div className="flex flex-wrap items-center gap-1.5 border-b px-4.5 py-2.5" role="radiogroup" aria-label="Người đang nói">
+            <div className="flex flex-wrap items-center gap-1.5 border-b px-4.5 py-2.5">
               <span className="mr-1 text-xs font-semibold text-muted-foreground">Đang nói</span>
-              {[...speakers, null].map((id) => (
-                <button
-                  key={id ?? UNKNOWN}
-                  type="button"
-                  role="radio"
-                  aria-checked={rec.speaker === id}
-                  onClick={() => rec.setSpeaker(id)}
-                  className={cn("rounded-full ring-primary transition-shadow", rec.speaker === id && "ring-2")}
-                >
-                  <SpeakerChip id={id} className={cn(rec.speaker !== id && "opacity-60 hover:opacity-100")} />
-                </button>
-              ))}
+              <div className="contents" role="radiogroup" aria-label="Người đang nói">
+                {[...speakers, ...rec.guests.map((g) => g.key)].map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={rec.speaker === id}
+                    onClick={() => rec.setSpeaker(id)}
+                    className={cn("rounded-full ring-primary transition-shadow", rec.speaker === id && "ring-2")}
+                  >
+                    <SpeakerChip id={id} guests={rec.guests} className={cn(rec.speaker !== id && "opacity-60 hover:opacity-100")} />
+                  </button>
+                ))}
+              </div>
+              <Button variant="ghost" size="sm" onClick={() => rec.setSpeaker(rec.addGuest())}>
+                <Plus /> Người nói
+              </Button>
+              {isGuest(rec.speaker) &&
+                (renaming === rec.speaker ? (
+                  <form
+                    className="flex items-center gap-1.5"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      saveName()
+                    }}
+                  >
+                    <Input
+                      autoFocus
+                      value={nameDraft}
+                      onChange={(e) => setNameDraft(e.target.value)}
+                      onBlur={saveName}
+                      placeholder="Tên người nói"
+                      aria-label="Tên người nói"
+                      className="h-7 w-36 text-[13px]"
+                    />
+                  </form>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setNameDraft(speakerName(rec.speaker, rec.guests))
+                      setRenaming(rec.speaker)
+                    }}
+                  >
+                    <Pencil /> Đặt tên
+                  </Button>
+                ))}
             </div>
           )}
           <div ref={scrollRef} className="flex max-h-[50vh] min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-4.5 py-4 lg:max-h-none">
@@ -264,7 +321,7 @@ export function RecordView() {
             ) : rec.lines.length === 0 && !rec.interim && phase !== "recording" ? (
               <EmptyState
                 title="Bấm ghi âm để bắt đầu phiên âm"
-                description="Chọn người đang nói ở trên để gắn tên cho từng câu; bấm vào tên ở một câu để sửa."
+                description="Chọn người đang nói ở trên để gắn tên cho từng câu; người chưa rõ là “Người nói 1, 2…”, đặt tên được. Bấm vào tên ở một câu để sửa."
                 className="py-6"
               />
             ) : (
@@ -273,21 +330,21 @@ export function RecordView() {
                   <div key={i} className="flex animate-rise items-start gap-2.5">
                     <DropdownMenu>
                       <DropdownMenuTrigger className="rounded-full" aria-label="Đổi người nói">
-                        <SpeakerChip id={l.speakerId} />
+                        <SpeakerChip id={l.speakerId} guests={rec.guests} />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="min-w-44">
                         <DropdownMenuLabel>Người nói</DropdownMenuLabel>
-                        <DropdownMenuRadioGroup
-                          value={l.speakerId ?? UNKNOWN}
-                          onValueChange={(v) => rec.setLineSpeaker(i, v === UNKNOWN ? null : v)}
-                        >
-                          {speakers.map((id) => (
+                        <DropdownMenuRadioGroup value={l.speakerId} onValueChange={(v) => rec.setLineSpeaker(i, v)}>
+                          {[...speakers, ...rec.guests.map((g) => g.key)].map((id) => (
                             <DropdownMenuRadioItem key={id} value={id}>
-                              {getPerson(id).name}
+                              {speakerName(id, rec.guests)}
                             </DropdownMenuRadioItem>
                           ))}
-                          <DropdownMenuRadioItem value={UNKNOWN}>Chưa rõ</DropdownMenuRadioItem>
                         </DropdownMenuRadioGroup>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => rec.setLineSpeaker(i, rec.addGuest())}>
+                          <Plus /> Người nói mới
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                     <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
@@ -297,7 +354,7 @@ export function RecordView() {
                 {phase === "recording" &&
                   (rec.interim ? (
                     <div className="flex items-start gap-2.5">
-                      <SpeakerChip id={rec.speaker} className="opacity-60" />
+                      <SpeakerChip id={rec.speaker} guests={rec.guests} className="opacity-60" />
                       <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
                     </div>
                   ) : (

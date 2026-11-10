@@ -281,16 +281,47 @@ export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: 
   const step =
     from === "draft" && to === "pending_approval"
       ? "submit"
-      : from === "pending_approval" && to === "approved"
+      : (from === "pending_approval" || from === "draft") && to === "approved"
         ? "approve"
-        : from === "pending_approval" && to === "draft"
-          ? "reject"
-          : from === "approved" && to === "draft"
-            ? "new-draft"
-            : null
+        : from === "approved" && to === "draft"
+          ? "new-draft"
+          : null
   if (!step) throw new Error("Bước chuyển trạng thái biên bản không hợp lệ")
   return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST" })
 }
+
+/** Không duyệt: biên bản về nháp, lý do hiện lại cho người tạo cuộc họp. */
+export const rejectMinutes = (meetingId: string, reason: string) =>
+  api(`/workflow/meetings/${meetingId}/minutes/reject`, { method: "POST", body: { reason } })
+
+/* ---------- Thông báo ---------- */
+
+export type NotificationKind =
+  | "workspace_added"
+  | "meeting_added"
+  | "project_added"
+  | "task_assigned"
+  | "minutes_pending"
+  | "minutes_approved"
+  | "minutes_rejected"
+
+export type AppNotification = {
+  id: string
+  kind: NotificationKind
+  title: string
+  detail?: string
+  actorName?: string
+  meetingId?: string
+  projectId?: string
+  taskId?: string
+  at: string
+}
+
+export const getNotifications = () =>
+  api<{ items: AppNotification[]; unread: number }>("/me/notifications", { query: { workspaceId: workspaceId() } })
+
+export const markNotificationsSeen = () =>
+  api("/me/notifications/seen", { method: "POST", body: { workspaceId: workspaceId() } })
 
 /* ---------- Đề xuất AI ---------- */
 

@@ -38,7 +38,9 @@ export function NotesTab({ meeting }: { meeting: Meeting }) {
   const [adding, setAdding] = useState(false)
   const [body, setBody] = useState("")
   const [type, setType] = useState<NoteType>("info")
-  const canWrite = access.canViewMeeting(meeting)
+  // Ghi chú lấy từ trong cuộc họp (màn ghi âm); họp xong thì không thêm ở đây nữa.
+  const upcoming = meeting.phase === "scheduled" || meeting.phase === "bot_scheduled"
+  const canWrite = access.canViewMeeting(meeting) && upcoming
 
   const add = () => {
     if (!body.trim()) return
@@ -106,15 +108,16 @@ export function NotesTab({ meeting }: { meeting: Meeting }) {
                 />
               </label>
             )}
-            {canWrite && (
-              <Button variant="soft" size="sm" onClick={() => toast("Đã tạo task nháp ở trạng thái Đề xuất")}>
-                Tạo task nháp
-              </Button>
-            )}
           </li>
         ))}
       </ul>
-      {notes.length === 0 && <EmptyState title="Chưa có ghi chú" className="py-8" />}
+      {notes.length === 0 && (
+        <EmptyState
+          title="Chưa có ghi chú"
+          description={upcoming ? undefined : "Ghi chú được ghi trên màn ghi âm trong lúc họp."}
+          className="py-8"
+        />
+      )}
       <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">
         Ghi chú cá nhân chỉ chủ sở hữu thấy, và chỉ vào biên bản chung khi chủ sở hữu bật “Dùng cho biên bản”.
       </p>
