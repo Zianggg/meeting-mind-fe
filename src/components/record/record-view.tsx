@@ -258,15 +258,15 @@ export function RecordView() {
         <Panel className="flex min-h-0 flex-col">
           <PanelHeader title="Phiên âm trực tiếp">
             <NativeSelect
-              className="h-8 w-40 text-xs"
+              className="h-8 w-32 text-xs"
               value={rec.liveSource}
               onChange={(e) => rec.setLiveSource(e.target.value as "server" | "browser")}
               aria-label="Nguồn nhận dạng"
               title="Máy chủ: chép lời từng câu bằng Whisper, chạy mọi trình duyệt. Trình duyệt: chữ hiện ngay nhưng cần Chrome/Edge và gửi âm thanh tới dịch vụ của trình duyệt."
             >
-              <option value="server">Nhận dạng: máy chủ</option>
+              <option value="server">Máy chủ</option>
               <option value="browser" disabled={!speechSupported}>
-                Nhận dạng: trình duyệt
+                Trình duyệt
               </option>
             </NativeSelect>
             <Badge variant={rec.liveTranscript ? "ok" : "default"}>{rec.liveTranscript ? "Đang bật" : "Đang tắt"}</Badge>
