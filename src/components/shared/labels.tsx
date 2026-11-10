@@ -1,7 +1,7 @@
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
-import { DEMO_TODAY, phaseMeta } from "@/lib/data/meetings"
+import { TODAY, phaseMeta } from "@/lib/data/meetings"
 import { getProject, personalProject } from "@/lib/data/projects"
 import { priorityMeta, taskStatusMeta } from "@/lib/data/tasks"
 import type { ActionItem, Meeting, MeetingPhase, Priority, TaskStatus } from "@/lib/data/types"
@@ -10,7 +10,7 @@ import { isOverdue } from "@/lib/risks"
 
 /** Ô lịch nhỏ: tháng ở dải trên, ngày ở dưới. Hôm nay tô màu chính. */
 export function DateTile({ date, size = "md" }: { date: string; size?: "md" | "lg" }) {
-  const today = date === DEMO_TODAY
+  const today = date === TODAY
   return (
     <span
       className={cn(

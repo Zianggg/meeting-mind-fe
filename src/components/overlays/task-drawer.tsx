@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Paperclip } from "lucide-react"
 import { toast } from "sonner"
 
 import { useUi } from "@/components/providers/ui-store"
@@ -56,7 +55,7 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
   const meeting = meetings.find((m) => m.id === task.meetingId)
   const project = getProject(task.projectId) ?? standaloneProject()
 
-  // Bình luận thật nạp khi mở drawer (chế độ demo không làm gì).
+  // Bình luận nạp khi mở drawer.
   useEffect(() => {
     void loadTask(task.id)
   }, [task.id, loadTask])
@@ -81,13 +80,6 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
     toast.success("Đã lưu task")
     onClose()
   }
-
-  const history = [
-    meeting && [`${meeting.title} ${shortDate(meeting.date)} · AI đề xuất`, "Hệ thống", shortDate(meeting.date)],
-    meeting && [`Duyệt và giao cho ${task.assigneeId ? getPerson(task.assigneeId).name : "—"}`, getPerson(projectPm(project)).name, shortDate(meeting.date)],
-    task.externalKey && [`Đẩy sang Jira ${task.externalKey}`, "Hệ thống", meeting ? shortDate(meeting.date) : ""],
-    task.status !== "todo" && [`Chuyển sang ${taskStatusMeta[task.status].label}`, task.assigneeId ? getPerson(task.assigneeId).name : "—", "07/10"],
-  ].filter(Boolean) as string[][]
 
   return (
     <>
@@ -254,22 +246,6 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
         </section>
 
         <section>
-          <SectionTitle>Tệp đính kèm · {task.files.length}/10</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            {task.files.map((f) => (
-              <span key={f} className="flex items-center gap-2 rounded-lg border px-2.5 py-1.75 text-[12.5px] font-semibold">
-                <Paperclip className="size-3.5" /> {f}
-              </span>
-            ))}
-            {!access.isGuest && (
-              <Button variant="soft" size="sm" onClick={() => toast("Chọn tệp để đính kèm")}>
-                + Đính kèm
-              </Button>
-            )}
-          </div>
-        </section>
-
-        <section>
           <SectionTitle>Bình luận · {task.comments.length}</SectionTitle>
           <div className="flex flex-col gap-2.5">
             {task.comments.map((c, i) => (
@@ -293,34 +269,18 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
               </div>
             ))}
           </div>
-          {!access.isGuest && (
-            <form
-              className="mt-2.5 flex gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                if (!comment.trim()) return
-                addComment(task.id, comment.trim())
-                setComment("")
-              }}
-            >
-              <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Viết bình luận, @ để nhắc tên…" aria-label="Bình luận" />
-              <Button type="submit">Gửi</Button>
-            </form>
-          )}
-        </section>
-
-        <section>
-          <SectionTitle>Lịch sử</SectionTitle>
-          <ul className="flex flex-col gap-2.5 text-[13px]">
-            {history.map(([what, who, when]) => (
-              <li key={what} className="flex items-center gap-2.5">
-                <i className="size-2 shrink-0 rounded-full bg-primary-pastel" />
-                {what}
-                <span className="text-muted-foreground">· {who}</span>
-                <span className="ml-auto font-mono text-xs text-faint">{when}</span>
-              </li>
-            ))}
-          </ul>
+          <form
+            className="mt-2.5 flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (!comment.trim()) return
+              addComment(task.id, comment.trim())
+              setComment("")
+            }}
+          >
+            <Input value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Viết bình luận…" aria-label="Bình luận" />
+            <Button type="submit">Gửi</Button>
+          </form>
         </section>
 
         {(canStatus || canPlan) && (

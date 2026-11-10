@@ -1,4 +1,4 @@
-import { DEMO_TODAY } from "@/lib/data/meetings"
+import { TODAY } from "@/lib/data/meetings"
 
 const WEEKDAYS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"]
 
@@ -8,8 +8,6 @@ function addDays(iso: string, days: number) {
   return d.toISOString().slice(0, 10)
 }
 
-export const TOMORROW = addDays(DEMO_TODAY, 1)
-export const YESTERDAY = addDays(DEMO_TODAY, -1)
 export { addDays }
 
 /** "2026-10-05" → "05/10". */
@@ -27,15 +25,16 @@ export function weekday(iso: string) {
 }
 
 /** Hôm nay / Ngày mai / Hôm qua, còn lại là thứ trong tuần. */
+// TODAY đổi khi nạp dữ liệu (setToday), nên ngày mai/hôm qua tính lại mỗi lần gọi.
 export function relativeDay(iso: string) {
-  if (iso === DEMO_TODAY) return "Hôm nay"
-  if (iso === TOMORROW) return "Ngày mai"
-  if (iso === YESTERDAY) return "Hôm qua"
+  if (iso === TODAY) return "Hôm nay"
+  if (iso === addDays(TODAY, 1)) return "Ngày mai"
+  if (iso === addDays(TODAY, -1)) return "Hôm qua"
   return weekday(iso)
 }
 
 export function isNearDay(iso: string) {
-  return iso === DEMO_TODAY || iso === TOMORROW || iso === YESTERDAY
+  return iso === TODAY || iso === addDays(TODAY, 1) || iso === addDays(TODAY, -1)
 }
 
 export function addMinutes(time: string, minutes: number) {

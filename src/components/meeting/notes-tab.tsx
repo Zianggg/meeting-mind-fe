@@ -38,7 +38,7 @@ export function NotesTab({ meeting }: { meeting: Meeting }) {
   const [adding, setAdding] = useState(false)
   const [body, setBody] = useState("")
   const [type, setType] = useState<NoteType>("info")
-  const canWrite = !access.isGuest && access.canViewMeeting(meeting)
+  const canWrite = access.canViewMeeting(meeting)
 
   const add = () => {
     if (!body.trim()) return

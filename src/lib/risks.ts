@@ -1,4 +1,4 @@
-import { DEMO_TODAY } from "@/lib/data/meetings"
+import { TODAY } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import type { ActionItem, RiskFlag, RiskType } from "@/lib/data/types"
 import { shortDate } from "@/lib/format"
@@ -37,7 +37,7 @@ export const riskRules: Record<
 }
 
 export const isOverdue = (task: ActionItem) =>
-  !!task.deadline && task.deadline < DEMO_TODAY && task.status !== "done"
+  !!task.deadline && task.deadline < TODAY && task.status !== "done"
 
 export function computeRisks(tasks: ActionItem[], ignored: ReadonlySet<string>): RiskFlag[] {
   const flags: RiskFlag[] = []

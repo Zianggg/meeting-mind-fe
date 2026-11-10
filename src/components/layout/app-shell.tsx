@@ -3,16 +3,14 @@
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
 import { OverlayHost } from "@/components/overlays/overlay-host"
-import { RecordingProvider } from "@/components/providers/recording-store"
 import { UiProvider } from "@/components/providers/ui-store"
 import { WorkspaceProvider } from "@/components/providers/workspace-store"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
-import type { DemoRole } from "@/lib/data/types"
+import type { UiRole } from "@/lib/data/types"
 
-export function AppShell({ initialRole, children }: { initialRole: DemoRole; children: React.ReactNode }) {
+export function AppShell({ initialRole, children }: { initialRole: UiRole; children: React.ReactNode }) {
   return (
     <WorkspaceProvider initialRole={initialRole}>
-      <RecordingProvider>
         <UiProvider>
           <SidebarProvider style={{ "--sidebar-width": "15.75rem" } as React.CSSProperties}>
             <AppSidebar />
@@ -25,7 +23,6 @@ export function AppShell({ initialRole, children }: { initialRole: DemoRole; chi
           </SidebarProvider>
           <OverlayHost />
         </UiProvider>
-      </RecordingProvider>
     </WorkspaceProvider>
   )
 }

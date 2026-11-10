@@ -2,9 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Check, ChevronUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react"
+import { ChevronUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react"
 import { useTheme } from "next-themes"
-import { toast } from "sonner"
 import { cn } from "cn"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -17,9 +16,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { ME, getPerson } from "@/lib/data/people"
-import type { DemoRole } from "@/lib/data/types"
-import { homeFor } from "@/lib/navigation"
-import { createAccess, demoRoles } from "@/lib/permissions"
+import { roleProfiles } from "@/lib/permissions"
 import { clearSession, getSession } from "@/lib/api/client"
 import { writeRoleCookie } from "@/lib/session"
 
@@ -31,16 +28,10 @@ const themes = [
 
 export function UserMenu() {
   const router = useRouter()
-  const { role, setRole, isLive } = useWorkspace()
+  const { role } = useWorkspace()
   const { theme, setTheme } = useTheme()
   const me = getPerson(ME)
-  const current = demoRoles[role]
-
-  const switchRole = (next: DemoRole) => {
-    setRole(next)
-    toast(`Đang xem với vai trò ${demoRoles[next].label}`)
-    router.push(homeFor(createAccess(next)))
-  }
+  const current = roleProfiles[role]
 
   return (
     <div className="border-t pt-2">
@@ -56,39 +47,13 @@ export function UserMenu() {
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-sm font-bold text-foreground">{me.name}</span>
               <span className="block truncate text-xs font-semibold text-primary-text">
-                {isLive ? (getSession()?.workspaceName ?? current.label) : current.label}
+                {getSession()?.workspaceName ?? current.label}
               </span>
             </span>
             <ChevronUp className="size-3.5 text-faint" />
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent side="top" align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-64 p-1.5">
-          {/* Đổi vai trò chỉ có nghĩa với dữ liệu mẫu; tài khoản thật lấy quyền từ backend. */}
-          {!isLive && (
-            <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">
-              Xem với vai trò
-            </DropdownMenuLabel>
-          )}
-          {!isLive && (Object.keys(demoRoles) as DemoRole[]).map((key) => {
-            const r = demoRoles[key]
-            return (
-              <DropdownMenuItem
-                key={key}
-                onSelect={() => switchRole(key)}
-                className={cn("items-start gap-2.5 py-2", key === role && "bg-primary-soft text-primary-text")}
-              >
-                <span className={cn("mt-0.5 grid size-7 shrink-0 place-items-center rounded-lg text-xs font-bold", r.tone)}>
-                  {r.letter}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-semibold">{r.label}</span>
-                  <span className="block text-xs text-muted-foreground">{r.hint}</span>
-                </span>
-                {key === role && <Check className="mt-1" />}
-              </DropdownMenuItem>
-            )
-          })}
-          {!isLive && <DropdownMenuSeparator />}
           <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">Giao diện</DropdownMenuLabel>
           <div className="grid grid-cols-3 gap-1 px-1 pb-1">
             {themes.map((t) => (

@@ -1,16 +1,14 @@
 "use client"
 
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, use, useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { notesByMeeting, seedMeetings, transcriptByMeeting } from "@/lib/data/meetings"
 import { ME } from "@/lib/data/people"
-import { seedReviews, seedTasks } from "@/lib/data/tasks"
 import type {
   ActionItem,
   AgendaItem,
-  DemoRole,
+  UiRole,
   Meeting,
   MinutesStatus,
   Note,
@@ -19,8 +17,8 @@ import type {
   TaskStatus,
   TranscriptSegment,
 } from "@/lib/data/types"
-import { seedAudit, seedVoiceSamples, type AuditEntry, type VoiceSample } from "@/lib/data/workspace"
-import { restoreDemoData, type LiveMinutes } from "@/lib/api/adapters"
+import { Button } from "@/components/ui/button"
+import type { LiveMinutes } from "@/lib/api/adapters"
 import { ApiError, clearSession, getSession } from "@/lib/api/client"
 import * as live from "@/lib/api/live"
 import { nowTime } from "@/lib/format"
@@ -34,48 +32,42 @@ type Data = {
   reviews: ReviewItem[]
   notes: Record<string, Note[]>
   transcripts: Record<string, TranscriptSegment[]>
-  voiceSamples: VoiceSample[]
-  audit: AuditEntry[]
   ignoredRisks: string[]
-  /** Biên bản thật theo meetingId; chỉ có khi đang dùng dữ liệu backend. */
+  /** Biên bản theo meetingId. */
   minutes: Record<string, LiveMinutes>
-  /** Agenda thật theo meetingId; giao diện mẫu dùng agenda dựng sẵn. */
+  /** Agenda theo meetingId. */
   agendas: Record<string, AgendaItem[]>
 }
 
-const initialData: Data = {
-  meetings: seedMeetings,
-  tasks: seedTasks,
-  reviews: seedReviews,
-  notes: notesByMeeting,
-  transcripts: transcriptByMeeting,
-  voiceSamples: seedVoiceSamples,
-  audit: seedAudit,
+const emptyData: Data = {
+  meetings: [],
+  tasks: [],
+  reviews: [],
+  notes: {},
+  transcripts: {},
   ignoredRisks: [],
   minutes: {},
   agendas: {},
 }
 
 /**
- * Có phiên đăng nhập thật thì thay dữ liệu mẫu bằng dữ liệu backend; không có
- * thì chạy bản demo như cũ. Phần backend chưa có (mẫu giọng, tích hợp, nhật ký
- * workspace, tri thức) vẫn dùng dữ liệu mẫu ở cả hai chế độ.
+ * Dữ liệu của workspace đang đăng nhập, nạp từ backend. Chưa đăng nhập (hoặc
+ * phiên hết hạn) thì chuyển về trang đăng nhập.
  *
- * Ở chế độ live, mỗi thao tác gọi API rồi nạp lại phần liên quan từ server,
- * thay vì tự sửa state — backend là nơi quyết định kết quả (task sinh ra khi
- * duyệt, trạng thái biên bản…).
+ * Mỗi thao tác gọi API rồi nạp lại phần liên quan từ server, thay vì tự sửa
+ * state — backend là nơi quyết định kết quả (task sinh ra khi duyệt, trạng thái
+ * biên bản…).
  */
-type Mode = "loading" | "demo" | "live"
-
-function useWorkspaceState(initialRole: DemoRole) {
-  const [role, setRoleState] = useState<DemoRole>(initialRole)
-  const [data, setData] = useState<Data>(initialData)
-  const [mode, setMode] = useState<Mode>("loading")
+function useWorkspaceState(initialRole: UiRole) {
+  const [role, setRole] = useState<UiRole>(initialRole)
+  const [data, setData] = useState<Data>(emptyData)
+  const [ready, setReady] = useState(false)
+  // Lỗi khi nạp lần đầu: hiện ngay trên màn tải (khung thông báo chưa dựng lúc này).
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   // Tăng khi bảng người/dự án dùng chung được thay, để tính lại quyền.
   const [version, setVersion] = useState(0)
   const router = useRouter()
-  // Đọc trong action (memo theo role) mà không phải tạo lại action khi đổi chế độ.
-  const liveRef = useRef(false)
 
   const onApiError = useCallback(
     (err: unknown) => {
@@ -114,47 +106,37 @@ function useWorkspaceState(initialRole: DemoRole) {
     }
   }, [onApiError])
 
-  // Phiên nằm trong localStorage nên chỉ đọc được sau khi mount; cả hai nhánh
-  // đổi state trong callback, server và lần render đầu đều là "loading".
+  // Phiên nằm trong localStorage nên chỉ đọc được sau khi mount; server và lần
+  // render đầu đều hiện "Đang tải".
   useEffect(() => {
     const session = getSession()
+    if (!session) {
+      writeRoleCookie(null)
+      router.replace("/login")
+      return
+    }
     let cancelled = false
-    ;(session ? live.loadWorkspace(session) : Promise.resolve(null))
-      .then((loaded) => {
+    setLoadError(null)
+    live
+      .loadWorkspace(session)
+      .then(({ meetings, tasks, reviews, role: current }) => {
         if (cancelled) return
-        if (!loaded) {
-          restoreDemoData()
-          setMode("demo")
-          return
-        }
-        const { meetings, tasks, reviews } = loaded
-        liveRef.current = true
-        // Mẫu giọng, nhật ký không có bảng ở backend: để trống thay vì hiện người giả.
-        setData((d) => ({
-          ...d,
-          meetings,
-          tasks,
-          reviews,
-          notes: {},
-          transcripts: {},
-          minutes: {},
-          agendas: {},
-          voiceSamples: [],
-          audit: [],
-        }))
+        setData((d) => ({ ...d, meetings, tasks, reviews }))
+        // Vai trò có thể đổi kể từ lần đăng nhập (được giao làm PM, bị hạ quyền…).
+        setRole(current)
+        writeRoleCookie(current)
         setVersion((v) => v + 1)
-        setMode("live")
+        setReady(true)
       })
       .catch((err) => {
         if (cancelled) return
         onApiError(err)
-        restoreDemoData()
-        setMode("demo")
+        setLoadError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       cancelled = true
     }
-  }, [onApiError])
+  }, [onApiError, router, attempt])
 
   /** Nạp transcript, đề xuất AI, biên bản, ghi chú, agenda của một cuộc họp. */
   const loadMeeting = useCallback(
@@ -192,7 +174,6 @@ function useWorkspaceState(initialRole: DemoRole) {
   /** Bình luận của task nạp khi mở drawer. */
   const loadTask = useCallback(
     async (taskId: string) => {
-      if (!liveRef.current) return
       try {
         const comments = await live.loadTaskComments(taskId)
         setData((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === taskId ? { ...t, comments } : t)) }))
@@ -208,16 +189,12 @@ function useWorkspaceState(initialRole: DemoRole) {
   const risks = useMemo(() => computeRisks(data.tasks, new Set(data.ignoredRisks)), [data.tasks, data.ignoredRisks])
 
   const actions = useMemo(() => {
-    const logAudit = (d: Data, action: string, target: string): AuditEntry[] => [
-      { at: `08/10 ${nowTime()}`, actorId: role === "admin" ? "admin" : ME, action, target },
-      ...d.audit,
-    ]
     const localPatchTask = (id: string, patch: Partial<ActionItem>) =>
       setData((d) => ({ ...d, tasks: d.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) }))
     const patchMeeting = (id: string, patch: Partial<Meeting>) =>
       setData((d) => ({ ...d, meetings: d.meetings.map((m) => (m.id === id ? { ...m, ...patch } : m)) }))
 
-    /** Gọi API ở chế độ live; lỗi thì báo và nạp lại để giao diện khớp server. */
+    /** Gọi API; lỗi thì báo và nạp lại để giao diện khớp server. */
     const remote = (call: () => Promise<unknown>, after: () => Promise<unknown> | void) => {
       call()
         .then(() => after())
@@ -228,15 +205,9 @@ function useWorkspaceState(initialRole: DemoRole) {
     }
 
     return {
-      setRole(next: DemoRole) {
-        setRoleState(next)
-        writeRoleCookie(next)
-      },
-
       /* ---------- Task ---------- */
       patchTask(id: string, patch: Partial<ActionItem>) {
         localPatchTask(id, patch)
-        if (!liveRef.current) return
         // needsReviewReason… chỉ là cờ giao diện; chỉ gửi các trường backend nhận.
         const { title, assigneeId, deadline, priority, status, blockedReason } = patch
         const body = { title, assigneeId, deadline, priority, status, blockedReason }
@@ -245,74 +216,45 @@ function useWorkspaceState(initialRole: DemoRole) {
       },
       moveTask(id: string, status: TaskStatus, blockedReason?: string) {
         localPatchTask(id, { status, blockedReason: status === "blocked" ? blockedReason : undefined })
-        if (liveRef.current) remote(() => live.updateTask(id, { status, blockedReason }), reloadWorkspace)
+        remote(() => live.updateTask(id, { status, blockedReason }), reloadWorkspace)
       },
       addComment(id: string, body: string) {
         setData((d) => ({
           ...d,
           tasks: d.tasks.map((t) =>
-            t.id === id ? { ...t, comments: [...t.comments, { authorId: ME, body, at: `08/10 ${nowTime()}` }] } : t
+            t.id === id ? { ...t, comments: [...t.comments, { authorId: ME, body, at: nowTime() }] } : t
           ),
         }))
-        if (liveRef.current) remote(() => live.addTaskComment(id, body), () => loadTask(id))
+        remote(() => live.addTaskComment(id, body), () => loadTask(id))
       },
 
       /* ---------- Duyệt đề xuất AI (§6.9) ---------- */
       setReviewStatus(id: string, status: ReviewStatus) {
-        if (liveRef.current) {
-          const review = data.reviews.find((r) => r.id === id)
-          if (!review) return
-          if (status !== "approved" && status !== "rejected") {
-            toast.info("Backend chưa hỗ trợ trạng thái này", { description: "Hiện chỉ duyệt hoặc loại được đề xuất." })
-            return
-          }
-          // Lạc quan: cập nhật ngay, nạp lại sau khi server sinh task.
-          setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, status } : r)) }))
-          remote(
-            () =>
-              status === "approved"
-                ? live.approveReview(id, {
-                    title: review.title,
-                    assigneeId: review.assigneeId,
-                    deadline: review.deadline,
-                    priority: review.priority,
-                  })
-                : live.rejectReview(id),
-            () => reloadMeeting(review.meetingId)
-          )
+        const review = data.reviews.find((r) => r.id === id)
+        if (!review) return
+        if (status !== "approved" && status !== "rejected") {
+          toast.info("Backend chưa hỗ trợ trạng thái này", { description: "Hiện chỉ duyệt hoặc loại được đề xuất." })
           return
         }
-        setData((d) => {
-          const review = d.reviews.find((r) => r.id === id)
-          if (!review || review.status === status) return d
-          const meeting = d.meetings.find((m) => m.id === review.meetingId)
-          const reviews = d.reviews.map((r) => (r.id === id ? { ...r, status } : r))
-          // Chỉ đề xuất đã duyệt mới sinh task chính thức; mỗi đề xuất sinh tối đa một task.
-          if (status !== "approved" || !meeting?.projectId || d.tasks.some((t) => t.id === `t-${id}`)) {
-            return { ...d, reviews }
-          }
-          const created: ActionItem = {
-            id: `t-${id}`,
-            title: review.title,
-            projectId: meeting.projectId,
-            meetingId: meeting.id,
-            assigneeId: review.assigneeId,
-            deadline: review.deadline,
-            status: "todo",
-            priority: review.priority,
-            citation: { quote: review.source.quote, at: review.source.at },
-            comments: [],
-            files: [],
-          }
-          return { ...d, reviews, tasks: [created, ...d.tasks], audit: logAudit(d, "Duyệt task", review.title) }
-        })
+        // Lạc quan: cập nhật ngay, nạp lại sau khi server sinh task.
+        setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, status } : r)) }))
+        remote(
+          () =>
+            status === "approved"
+              ? live.approveReview(id, {
+                  title: review.title,
+                  assigneeId: review.assigneeId,
+                  deadline: review.deadline,
+                  priority: review.priority,
+                })
+              : live.rejectReview(id),
+          () => reloadMeeting(review.meetingId)
+        )
       },
       patchReview(id: string, patch: Partial<ReviewItem>) {
         setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
-        if (liveRef.current) {
-          const { title, assigneeId, deadline, priority } = patch
-          remote(() => live.editReview(id, { title, assigneeId, deadline, priority }), () => {})
-        }
+        const { title, assigneeId, deadline, priority } = patch
+        remote(() => live.editReview(id, { title, assigneeId, deadline, priority }), () => {})
       },
 
       /* ---------- Cuộc họp ---------- */
@@ -321,61 +263,21 @@ function useWorkspaceState(initialRole: DemoRole) {
         setData((d) => ({ ...d, meetings: [meeting, ...d.meetings] }))
       },
       setMinutesStatus(id: string, status: MinutesStatus) {
-        if (liveRef.current) {
-          const from = data.meetings.find((m) => m.id === id)?.minutesStatus
-          if (!from) return
-          remote(() => live.changeMinutesStatus(id, from, status), () => reloadMeeting(id))
-          return
-        }
-        setData((d) => {
-          const meeting = d.meetings.find((m) => m.id === id)
-          return {
-            ...d,
-            meetings: d.meetings.map((m) =>
-              m.id === id
-                ? { ...m, minutesStatus: status, phase: status === "approved" ? "completed" : "pending_review" }
-                : m
-            ),
-            audit: meeting ? logAudit(d, "Sửa biên bản", `${meeting.title} · ${status}`) : d.audit,
-          }
-        })
+        const from = data.meetings.find((m) => m.id === id)?.minutesStatus
+        if (!from) return
+        remote(() => live.changeMinutesStatus(id, from, status), () => reloadMeeting(id))
+      },
+      /** Phân tích lại để biên bản và đề xuất dùng tên người nói vừa gán. */
+      reanalyze(meetingId: string) {
+        remote(() => live.reanalyze(meetingId), () => reloadMeeting(meetingId))
       },
       /**
        * Gắn tên cho một nhãn người nói. Không âm thầm đổi người được giao trong task
-       * đã duyệt: chỉ đánh dấu task trích đoạn của nhãn đó là cần rà soát (§6.5).
+       * đã duyệt: backend đánh dấu task trích đoạn của nhãn đó là cần rà soát (§6.5).
        */
-      /** Phân tích lại để biên bản và đề xuất dùng tên người nói vừa gán. */
-      reanalyze(meetingId: string) {
-        if (!liveRef.current) return false
-        remote(() => live.reanalyze(meetingId), () => reloadMeeting(meetingId))
-        return true
-      },
       assignSpeaker(meetingId: string, label: string, userId: string | null) {
-        if (liveRef.current) {
-          const raw = data.transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label
-          remote(() => live.assignSpeaker(meetingId, raw, userId), () => reloadMeeting(meetingId))
-          return
-        }
-        setData((d) => {
-          const stamps = new Set((d.transcripts[meetingId] ?? []).filter((s) => s.speaker === label).map((s) => s.at))
-          return {
-            ...d,
-            tasks: d.tasks.map((t) =>
-              t.meetingId === meetingId && t.citation && stamps.has(t.citation.at)
-                ? { ...t, needsReviewReason: "speaker_changed" as const }
-                : t
-            ),
-            transcripts: {
-              ...d.transcripts,
-              [meetingId]: (d.transcripts[meetingId] ?? []).map((s) =>
-                s.speaker === label
-                  ? { ...s, speaker: userId ?? label, identityStatus: userId ? "confirmed" : "unknown" }
-                  : s
-              ),
-            },
-            audit: logAudit(d, "Gắn người nói", `${label} → ${userId ?? "Chưa xác định"}`),
-          }
-        })
+        const raw = data.transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label
+        remote(() => live.assignSpeaker(meetingId, raw, userId), () => reloadMeeting(meetingId))
       },
       toggleNoteInMinutes(meetingId: string, noteId: string) {
         setData((d) => ({
@@ -387,45 +289,30 @@ function useWorkspaceState(initialRole: DemoRole) {
             ),
           },
         }))
-        if (liveRef.current) remote(() => live.toggleNoteInMinutes(noteId), () => {})
+        remote(() => live.toggleNoteInMinutes(noteId), () => {})
       },
       addNotes(meetingId: string, notes: Note[]) {
         setData((d) => ({ ...d, notes: { ...d.notes, [meetingId]: [...(d.notes[meetingId] ?? []), ...notes] } }))
-        if (liveRef.current) {
-          remote(
-            () => Promise.all(notes.map((n) => live.addNote(meetingId, n))),
-            () => reloadMeeting(meetingId)
-          )
-        }
+        remote(
+          () => Promise.all(notes.map((n) => live.addNote(meetingId, n))),
+          () => reloadMeeting(meetingId)
+        )
       },
 
       /* ---------- Cảnh báo ---------- */
       ignoreRisk(key: string) {
         setData((d) => ({ ...d, ignoredRisks: [...d.ignoredRisks, key] }))
       },
-
-      /* ---------- Quản trị ---------- */
-      setVoiceStatus(id: string, status: VoiceSample["status"] | "deleted") {
-        setData((d) => {
-          const sample = d.voiceSamples.find((v) => v.id === id)
-          if (!sample) return d
-          if (status === "deleted") return { ...d, voiceSamples: d.voiceSamples.filter((v) => v.id !== id) }
-          return {
-            ...d,
-            voiceSamples: d.voiceSamples.map((v) => (v.id === id ? { ...v, status } : v)),
-            audit: logAudit(d, "Xác nhận mẫu giọng", `${sample.userId} · ${status}`),
-          }
-        })
-      },
     }
-  }, [role, data.reviews, data.meetings, data.transcripts, onApiError, reloadWorkspace, reloadMeeting, loadTask])
+  }, [data.reviews, data.meetings, data.transcripts, onApiError, reloadWorkspace, reloadMeeting, loadTask])
 
   return {
     role,
     access,
     risks,
-    mode,
-    isLive: mode === "live",
+    ready,
+    loadError,
+    retryLoad: () => setAttempt((n) => n + 1),
     loadMeeting,
     loadTask,
     reloadWorkspace,
@@ -442,13 +329,20 @@ export function WorkspaceProvider({
   initialRole,
   children,
 }: {
-  initialRole: DemoRole
+  initialRole: UiRole
   children: React.ReactNode
 }) {
   const store = useWorkspaceState(initialRole)
   return (
     <WorkspaceContext value={store}>
-      {store.mode === "loading" ? (
+      {store.loadError ? (
+        <div className="grid min-h-svh place-content-center justify-items-center gap-3 text-sm text-muted-foreground">
+          <p>Không tải được dữ liệu: {store.loadError}</p>
+          <Button variant="soft" onClick={store.retryLoad}>
+            Thử lại
+          </Button>
+        </div>
+      ) : !store.ready ? (
         <div className="grid min-h-svh place-items-center text-sm text-muted-foreground">Đang tải dữ liệu…</div>
       ) : (
         children

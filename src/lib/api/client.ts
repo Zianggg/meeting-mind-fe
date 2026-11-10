@@ -3,8 +3,7 @@ import type { WorkspaceRole } from "@/lib/data/types"
 /**
  * Gọi core-service qua rewrite `/api` (next.config.ts).
  *
- * Phiên đăng nhập nằm trong localStorage: chỉ component phía client gọi API,
- * server component vẫn render dữ liệu mẫu cho tới khi client nạp xong.
+ * Phiên đăng nhập nằm trong localStorage nên chỉ component phía client gọi API.
  */
 
 const BASE = "/api"

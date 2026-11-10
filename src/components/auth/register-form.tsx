@@ -5,14 +5,13 @@ import { useRouter } from "next/navigation"
 import { Building2, Lock, Mail, UserRound } from "lucide-react"
 import { toast } from "sonner"
 
-import { AuthCard, SocialSignIn } from "@/components/auth/auth-card"
+import { AuthCard } from "@/components/auth/auth-card"
 import { iconFieldClass } from "@/components/auth/login-form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { clearSession } from "@/lib/api/client"
 import { register } from "@/lib/api/live"
-import { homeFor } from "@/lib/navigation"
-import { createAccess } from "@/lib/permissions"
+import { HOME } from "@/lib/navigation"
 import { writeRoleCookie } from "@/lib/session"
 
 export function RegisterForm() {
@@ -41,7 +40,7 @@ export function RegisterForm() {
           .then(({ session, role }) => {
             writeRoleCookie(role)
             toast.success("Đã tạo tài khoản", { description: session.workspaceName })
-            router.push(homeFor(createAccess(role)))
+            router.push(HOME)
           })
           .catch((err) => {
             clearSession()
@@ -71,7 +70,6 @@ export function RegisterForm() {
       <Button type="submit" size="xl" disabled={pending}>
         {pending ? "Đang tạo…" : "Tạo tài khoản →"}
       </Button>
-      <SocialSignIn onSelect={(p) => toast(`Tiếp tục với ${p}`)} />
     </AuthCard>
   )
 }

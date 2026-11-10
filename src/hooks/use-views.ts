@@ -3,9 +3,10 @@
 import { useMemo } from "react"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
-import { DEMO_TODAY } from "@/lib/data/meetings"
+import { TODAY } from "@/lib/data/meetings"
 import { ME } from "@/lib/data/people"
 import type { Meeting } from "@/lib/data/types"
+import { nowTime } from "@/lib/format"
 
 const byStart = (a: Meeting, b: Meeting) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)
 
@@ -40,11 +41,12 @@ export function useViews() {
     })
     const pendingMinutes = meetings.filter((m) => m.phase === "pending_review" && access.canManageMeeting(m))
 
+    const now = nowTime()
     const upcoming = meetings
       .filter(
         (m) =>
           (m.phase === "scheduled" || m.phase === "bot_scheduled") &&
-          (m.date > DEMO_TODAY || (m.date === DEMO_TODAY && m.time >= "12:00"))
+          (m.date > TODAY || (m.date === TODAY && m.time >= now))
       )
       .sort(byStart)
 
@@ -60,7 +62,6 @@ export function useViews() {
       pendingReviews,
       pendingMinutes,
       upcoming,
-      pendingVoice: ws.voiceSamples.filter((v) => v.status === "pending"),
     }
-  }, [ws.meetings, ws.tasks, ws.risks, ws.reviews, ws.voiceSamples, access])
+  }, [ws.meetings, ws.tasks, ws.risks, ws.reviews, access])
 }

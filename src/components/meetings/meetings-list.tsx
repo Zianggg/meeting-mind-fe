@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useViews } from "@/hooks/use-views"
-import { DEMO_TODAY, processingSteps, sourceLabel } from "@/lib/data/meetings"
+import { TODAY, processingSteps, sourceLabel } from "@/lib/data/meetings"
 import type { Meeting, SourceType } from "@/lib/data/types"
 import { addDays } from "@/lib/format"
 import { matchesSearch } from "@/lib/text"
@@ -56,18 +56,26 @@ function matchesView(m: Meeting, view: MeetingsView, status: string) {
   }
 }
 
+/** "YYYY-MM" của tháng hiện tại (0) hoặc lệch đi `offset` tháng. */
+function monthOf(offset: number) {
+  const d = new Date(Date.UTC(Number(TODAY.slice(0, 4)), Number(TODAY.slice(5, 7)) - 1 + offset, 1))
+  return d.toISOString().slice(0, 7)
+}
+
+const monthLabel = (ym: string) => `Tháng ${Number(ym.slice(5, 7))}/${ym.slice(0, 4)}`
+
 function matchesTime(m: Meeting, time: string) {
   switch (time) {
     case "today":
-      return m.date === DEMO_TODAY
+      return m.date === TODAY
     case "next7":
-      return m.date >= DEMO_TODAY && m.date <= addDays(DEMO_TODAY, 7)
+      return m.date >= TODAY && m.date <= addDays(TODAY, 7)
     case "last7":
-      return m.date <= DEMO_TODAY && m.date >= addDays(DEMO_TODAY, -7)
-    case "m10":
-      return m.date.startsWith("2026-10")
-    case "m9":
-      return m.date.startsWith("2026-09")
+      return m.date <= TODAY && m.date >= addDays(TODAY, -7)
+    case "thisMonth":
+      return m.date.startsWith(monthOf(0))
+    case "lastMonth":
+      return m.date.startsWith(monthOf(-1))
     default:
       return true
   }
@@ -140,8 +148,8 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
           <option value="today">Hôm nay</option>
           <option value="next7">7 ngày tới</option>
           <option value="last7">7 ngày qua</option>
-          <option value="m10">Tháng 10/2026</option>
-          <option value="m9">Tháng 9/2026</option>
+          <option value="thisMonth">{monthLabel(monthOf(0))}</option>
+          <option value="lastMonth">{monthLabel(monthOf(-1))}</option>
         </NativeSelect>
         {view === "all" && (
           <NativeSelect value={status} onChange={(e) => resetPage(setStatus)(e.target.value)} aria-label="Trạng thái">

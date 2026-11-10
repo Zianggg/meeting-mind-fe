@@ -1,8 +1,6 @@
 import Link from "next/link"
 import { cn } from "cn"
 
-import { GoogleIcon, MicrosoftIcon } from "@/components/brand/provider-icons"
-import { Button } from "@/components/ui/button"
 
 /** Khung thẻ đăng nhập/đăng ký: viền trên màu chính, tab chuyển hai form. */
 export function AuthCard({
@@ -46,26 +44,5 @@ export function AuthCard({
       </nav>
       {children}
     </form>
-  )
-}
-
-export function SocialSignIn({ onSelect }: { onSelect: (provider: string) => void }) {
-  return (
-    <>
-      <div className="flex items-center gap-2.5 text-[11.5px] font-bold tracking-wider text-faint uppercase before:flex-1 before:border-t after:flex-1 after:border-t">
-        Hoặc tiếp tục với
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="outline" size="lg" onClick={() => onSelect("Google")}>
-          <GoogleIcon className="size-4" /> Google
-        </Button>
-        <Button type="button" variant="outline" size="lg" onClick={() => onSelect("Microsoft 365")}>
-          <MicrosoftIcon className="size-4" /> Microsoft 365
-        </Button>
-      </div>
-      <p className="text-center text-xs text-muted-foreground">
-        Đăng nhập bằng Google không đồng nghĩa đã cấp quyền đọc Calendar.
-      </p>
-    </>
   )
 }

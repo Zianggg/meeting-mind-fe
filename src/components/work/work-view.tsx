@@ -20,7 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { ReviewCard } from "@/components/work/review-card"
 import { useViews } from "@/hooks/use-views"
-import { DEMO_TODAY } from "@/lib/data/meetings"
+import { TODAY } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
 import { taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
@@ -255,7 +255,7 @@ function Backlog({ filter }: { filter: (t: ActionItem) => boolean }) {
       p,
       list: tasks.filter((t) => t.projectId === p.id && t.status !== "done" && filter(t)),
       next: meetings
-        .filter((m) => m.projectId === p.id && m.date >= DEMO_TODAY && (m.phase === "scheduled" || m.phase === "bot_scheduled"))
+        .filter((m) => m.projectId === p.id && m.date >= TODAY && (m.phase === "scheduled" || m.phase === "bot_scheduled"))
         .sort((a, b) => a.date.localeCompare(b.date))[0],
     }))
     .filter((g) => g.list.length)
@@ -390,7 +390,7 @@ function Alerts({ selected }: { selected: string[] }) {
                           <>
                             <span className="font-mono">{shortDate(r.deadline)}</span>
                             {t === "overdue" && (
-                              <span className="text-[12.5px] font-bold text-bad"> · trễ {daysBetween(r.deadline, DEMO_TODAY)} ngày</span>
+                              <span className="text-[12.5px] font-bold text-bad"> · trễ {daysBetween(r.deadline, TODAY)} ngày</span>
                             )}
                           </>
                         ) : (

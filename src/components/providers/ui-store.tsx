@@ -2,7 +2,6 @@
 
 import { createContext, use, useMemo, useState } from "react"
 
-import type { RecordingTarget } from "@/lib/data/types"
 
 /** Các hộp thoại dùng chung, mở được từ bất kỳ màn hình nào. */
 export type DialogState =
@@ -10,11 +9,8 @@ export type DialogState =
   | { kind: "upload"; meetingId?: string }
   | { kind: "bot" }
   | { kind: "new-project" }
-  | { kind: "invite"; projectId?: string }
-  | { kind: "record-setup"; preset?: RecordingTarget }
-  | { kind: "stop-recording" }
+  | { kind: "invite" }
   | { kind: "share"; meetingId: string }
-  | { kind: "document"; name: string }
   | { kind: "ignore-risk"; riskKey: string; title: string }
   | { kind: "block-reason"; taskId: string }
 

@@ -21,7 +21,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useViews } from "@/hooks/use-views"
-import { DEMO_TODAY, sourceLabel } from "@/lib/data/meetings"
+import { TODAY, sourceLabel } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { disciplineLabel, getProject, minutesTemplates, projectStatusLabel } from "@/lib/data/projects"
 import { shortDate } from "@/lib/format"
@@ -29,7 +29,7 @@ import { shortDate } from "@/lib/format"
 export function ProjectDetail({ id }: { id: string }) {
   const router = useRouter()
   const { access } = useWorkspace()
-  const { openTask, openDialog } = useUi()
+  const { openTask } = useUi()
   const { tasks, meetings, meetingById } = useViews()
   const project = getProject(id)
 
@@ -55,7 +55,7 @@ export function ProjectDetail({ id }: { id: string }) {
   const pmeetings = meetings.filter((m) => m.projectId === project.id)
   const backlog = ptasks.filter((t) => t.status !== "done")
   const next = pmeetings
-    .filter((m) => m.date >= DEMO_TODAY && (m.phase === "scheduled" || m.phase === "bot_scheduled"))
+    .filter((m) => m.date >= TODAY && (m.phase === "scheduled" || m.phase === "bot_scheduled"))
     .sort((a, b) => a.date.localeCompare(b.date))[0]
 
   return (
@@ -189,13 +189,7 @@ export function ProjectDetail({ id }: { id: string }) {
 
         <TabsContent value="members">
           <Panel>
-            <PanelHeader title="Thành viên dự án">
-              {manage && (
-                <Button size="sm" onClick={() => openDialog({ kind: "invite", projectId: project.id })}>
-                  + Thêm thành viên
-                </Button>
-              )}
-            </PanelHeader>
+            <PanelHeader title="Thành viên dự án" />
             <Table>
               <TableHeader>
                 <TableRow>

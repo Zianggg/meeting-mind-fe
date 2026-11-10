@@ -1,7 +1,6 @@
 import { ME, people } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
-import { DEMO_TODAY, setToday } from "@/lib/data/meetings"
-import { integrations, syncHistory, workspaceMembers } from "@/lib/data/workspace"
+import { workspaceMembers } from "@/lib/data/workspace"
 import type {
   ActionItem,
   AgendaItem,
@@ -133,7 +132,7 @@ export type ApiMinutesVersion = {
   status: MinutesStatus
 }
 
-/** Biên bản thật lấy từ backend; giao diện mẫu dùng văn bản dựng sẵn. */
+/** Biên bản lấy từ backend. */
 export type LiveMinutes = {
   versionNo: number
   summary: string
@@ -144,31 +143,6 @@ export type LiveMinutes = {
 /* ---------- Người và dự án ---------- */
 
 let currentUserId = ""
-
-/**
- * Bản chụp dữ liệu mẫu lúc nạp module. Chế độ live ghi đè các bảng dùng chung
- * này trong bộ nhớ trình duyệt; đăng xuất rồi "Xem demo" không tải lại trang
- * nên phải khôi phục, không thì demo hiện người và ngày của tài khoản thật.
- */
-const demoSnapshot = structuredClone({ people, projects, workspaceMembers, integrations, syncHistory, today: DEMO_TODAY })
-
-export function restoreDemoData() {
-  currentUserId = ""
-  const copy = structuredClone(demoSnapshot)
-  for (const id of Object.keys(people)) delete people[id]
-  Object.assign(people, copy.people)
-  projects.splice(0, projects.length, ...copy.projects)
-  workspaceMembers.splice(0, workspaceMembers.length, ...copy.workspaceMembers)
-  integrations.splice(0, integrations.length, ...copy.integrations)
-  syncHistory.splice(0, syncHistory.length, ...copy.syncHistory)
-  setToday(copy.today)
-}
-
-/** Backend chưa có tích hợp nào: bỏ danh sách mẫu khi dùng dữ liệu thật. */
-export function clearDemoOnlyData() {
-  integrations.splice(0, integrations.length)
-  syncHistory.splice(0, syncHistory.length)
-}
 
 const tones = [
   "bg-[#D8F2E7] text-[#1D7D59]",
@@ -199,7 +173,7 @@ export function registerPeople(userId: string, members: ApiMember[]) {
       name: fullName.split(" ").at(-1) ?? fullName,
       fullName,
       email: m.email,
-      tone: id === ME ? people[ME].tone : tones[i % tones.length],
+      tone: tones[i % tones.length],
     }
   })
   workspaceMembers.splice(

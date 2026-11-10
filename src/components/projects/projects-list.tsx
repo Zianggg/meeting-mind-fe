@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useViews } from "@/hooks/use-views"
-import { DEMO_TODAY } from "@/lib/data/meetings"
+import { TODAY } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { projectPm, projectStatusLabel, projects } from "@/lib/data/projects"
 import type { ActionItem, Meeting, Project } from "@/lib/data/types"
@@ -34,7 +34,7 @@ export function projectStats(project: Project, tasks: ActionItem[], meetings: Me
     overdue: own.filter(isOverdue).length,
     blocked: own.filter((t) => t.status === "blocked").length,
     pct: own.length ? Math.round((done / own.length) * 100) : 0,
-    lastActivity: ms.filter((m) => m.date <= DEMO_TODAY).map((m) => m.date).sort().pop() ?? "",
+    lastActivity: ms.filter((m) => m.date <= TODAY).map((m) => m.date).sort().pop() ?? "",
   }
 }
 

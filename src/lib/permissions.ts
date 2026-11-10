@@ -1,6 +1,6 @@
 import { ME } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
-import type { ActionItem, DemoRole, Meeting, ProjectRole, WorkspaceRole } from "@/lib/data/types"
+import type { ActionItem, UiRole, Meeting, ProjectRole, WorkspaceRole } from "@/lib/data/types"
 
 /**
  * Phân quyền theo vai trò kết hợp phạm vi tài nguyên (PROJECT_OVERVIEW §13).
@@ -9,9 +9,9 @@ import type { ActionItem, DemoRole, Meeting, ProjectRole, WorkspaceRole } from "
  * để ẩn/hiện thao tác cho khớp ma trận quyền.
  */
 
-export const demoRoles: Record<
-  DemoRole,
-  { label: string; hint: string; letter: string; tone: string; workspaceRole: WorkspaceRole | "GUEST" }
+export const roleProfiles: Record<
+  UiRole,
+  { label: string; hint: string; letter: string; tone: string; workspaceRole: WorkspaceRole }
 > = {
   admin: {
     label: "Admin workspace",
@@ -22,7 +22,7 @@ export const demoRoles: Record<
   },
   pm: {
     label: "Project Manager",
-    hint: "PM ở Mobile App, Cổng thanh toán, Web bán hàng; Member ở Web Admin",
+    hint: "PM ở ít nhất một dự án",
     letter: "P",
     tone: "bg-[#E3ECFF] text-[#2E5DCC]",
     workspaceRole: "MEMBER",
@@ -34,23 +34,15 @@ export const demoRoles: Record<
     tone: "bg-[#DFF3EA] text-[#1F8F5E]",
     workspaceRole: "MEMBER",
   },
-  guest: {
-    label: "Khách mời",
-    hint: "Chỉ xem cuộc họp và tài liệu được chia sẻ",
-    letter: "K",
-    tone: "bg-[#FFF1DA] text-[#B26A0A]",
-    workspaceRole: "GUEST",
-  },
 }
 
 export type Access = ReturnType<typeof createAccess>
 
-export function createAccess(role: DemoRole) {
+export function createAccess(role: UiRole) {
   const isAdmin = role === "admin"
-  const isGuest = role === "guest"
 
   const projectRole = (projectId: string | null): ProjectRole | null => {
-    if (!projectId || isGuest) return null
+    if (!projectId) return null
     const membership = projects.find((p) => p.id === projectId)?.members.find((m) => m.userId === ME)
     if (!membership) return null
     // Góc nhìn "Thành viên": mọi membership của My hạ xuống MEMBER.
@@ -62,9 +54,8 @@ export function createAccess(role: DemoRole) {
     projectId ? isAdmin || projectRole(projectId) === "PM" : false
 
   const canViewMeeting = (meeting: Meeting) => {
-    // Danh sách từ backend đã lọc theo quyền thật; không xét lại bằng dữ liệu mẫu.
+    // Danh sách từ backend đã lọc theo quyền thật.
     if (meeting.serverChecked) return true
-    if (isGuest) return false
     // Meeting cá nhân: chỉ người tạo xem được, kể cả Admin (§13.4).
     if (meeting.visibility === "private" || !meeting.projectId) return meeting.createdById === ME
     if (!canViewProject(meeting.projectId)) return false
@@ -103,8 +94,7 @@ export function createAccess(role: DemoRole) {
   return {
     role,
     isAdmin,
-    isGuest,
-    workspaceRole: demoRoles[role].workspaceRole,
+    workspaceRole: roleProfiles[role].workspaceRole,
     projectRole,
     canViewProject,
     canManageProject,
@@ -118,8 +108,8 @@ export function createAccess(role: DemoRole) {
     /** Có ít nhất một project để duyệt → hiện mục duyệt trên menu. */
     // Admin duyệt được cả cuộc họp không thuộc dự án nào (chỉ có ở dữ liệu thật).
     canReview: isAdmin || managedProjectIds.length > 0,
-    /** Viewer/khách không tạo cuộc họp hay upload (§13.4). */
-    canCreateMeeting: !isGuest,
+    /** Mọi thành viên workspace tạo được cuộc họp và tải bản ghi (§13.4). */
+    canCreateMeeting: true,
     /** Tạo project chỉ Owner/Admin (§13.3). */
     canCreateProject: isAdmin,
     /** Các trang cấu hình workspace (§13.2, §13.7). */

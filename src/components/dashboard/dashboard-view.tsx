@@ -1,53 +1,61 @@
 "use client"
 
 import Link from "next/link"
-import { CalendarDays, CircleCheck, Clock, Folder, Plug, Star, Users } from "lucide-react"
+import { CalendarDays, CircleAlert, CircleCheck, Clock, Folder, Star, Users } from "lucide-react"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { KpiCard } from "@/components/shared/kpi-card"
 import { PhaseBadge } from "@/components/shared/labels"
-import { ListPanel, Panel, PanelBody, PanelHeader, RowTitle, rowClass, rowLinkClass } from "@/components/shared/panel"
-import { AvatarStack, PersonAvatar } from "@/components/shared/person"
+import { ListPanel, Panel, PanelBody, PanelHeader, RowTitle, rowLinkClass } from "@/components/shared/panel"
+import { AvatarStack } from "@/components/shared/person"
 import { MeetingRow, RiskRow, TaskRow } from "@/components/shared/rows"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { useViews } from "@/hooks/use-views"
-import { DEMO_TODAY, sourceLabel } from "@/lib/data/meetings"
+import { TODAY, sourceLabel } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
 import { getProject, projects } from "@/lib/data/projects"
 import { taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
-import { integrations, storageUsage, syncHistory, workspaceMembers } from "@/lib/data/workspace"
+import { workspaceMembers } from "@/lib/data/workspace"
 import { addDays, longDate, relativeDay, shortDate, weekday } from "@/lib/format"
-import { demoRoles } from "@/lib/permissions"
+import { roleProfiles } from "@/lib/permissions"
 import { isOverdue } from "@/lib/risks"
 
-const WEEK_START = "2026-10-05"
-const WEEK_END = "2026-10-11"
+/** Thứ Hai và Chủ nhật của tuần chứa TODAY. */
+function currentWeek() {
+  const sinceMonday = (new Date(`${TODAY}T00:00:00Z`).getUTCDay() + 6) % 7
+  const start = addDays(TODAY, -sinceMonday)
+  return [start, addDays(start, 6)] as const
+}
 
 export function DashboardView() {
-  const { role, audit } = useWorkspace()
+  const { role } = useWorkspace()
   const v = useViews()
   const next = v.upcoming.find((m) => role !== "member" || m.participants.some((p) => p.userId === ME))
 
   const summary =
     role === "admin"
-      ? [`${workspaceMembers.filter((m) => m.role !== "GUEST").length} thành viên`, `${projects.length} dự án`, `${v.pendingVoice.length} mẫu giọng chờ xác nhận`]
+      ? [
+          `${workspaceMembers.filter((m) => m.role !== "GUEST").length} thành viên`,
+          `${projects.length} dự án`,
+          `${v.pendingReviews.length + v.pendingMinutes.length} việc chờ duyệt`,
+        ]
       : role === "member"
         ? [`${v.myTasks.filter((t) => t.status !== "done").length} việc đang mở`, `${v.myTasks.filter(isOverdue).length} quá hạn`]
         : [
             `${v.pendingReviews.length + v.pendingMinutes.length} việc chờ duyệt`,
             `${v.risks.length} cảnh báo`,
-            `${v.meetings.filter((m) => m.date === DEMO_TODAY).length} cuộc họp hôm nay`,
+            `${v.meetings.filter((m) => m.date === TODAY).length} cuộc họp hôm nay`,
           ]
 
   return (
     <div className="flex flex-col gap-4.5">
       <div className="grid gap-4.5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="flex flex-col justify-center gap-2.5 rounded-[20px] border bg-linear-135 from-primary-pastel via-primary-soft via-45% to-card px-6.5 py-6">
-          <Badge variant="info">{demoRoles[role].label}</Badge>
+          <Badge variant="info">{roleProfiles[role].label}</Badge>
           <h1 className="text-[28px] font-bold tracking-tight">Chào {getPerson(ME).name} 👋</h1>
           <span className="font-semibold text-muted-foreground">
-            {weekday(DEMO_TODAY)}, {longDate(DEMO_TODAY)}
+            {weekday(TODAY)}, {longDate(TODAY)}
           </span>
           <div className="flex flex-wrap gap-2">
             {summary.map((s) => (
@@ -80,7 +88,7 @@ export function DashboardView() {
         </div>
       </div>
 
-      {role === "admin" ? <AdminBlocks audit={audit} /> : role === "member" ? <MemberBlocks /> : <PmBlocks />}
+      {role === "admin" ? <AdminBlocks /> : role === "member" ? <MemberBlocks /> : <PmBlocks />}
     </div>
   )
 }
@@ -90,7 +98,8 @@ const grid3 = "grid gap-4.5 md:grid-cols-2 xl:grid-cols-3"
 
 function PmBlocks() {
   const v = useViews()
-  const week = v.meetings.filter((m) => m.date >= WEEK_START && m.date <= WEEK_END).length
+  const [weekStart, weekEnd] = currentWeek()
+  const week = v.meetings.filter((m) => m.date >= weekStart && m.date <= weekEnd).length
   const reviewByMeeting = [...new Set(v.pendingReviews.map((r) => r.meetingId))]
   const pending = [
     ...reviewByMeeting.map((id) => {
@@ -113,7 +122,7 @@ function PmBlocks() {
       </Link>
     )),
   ]
-  const recent = v.meetings.filter((m) => m.date <= DEMO_TODAY && m.phase !== "scheduled" && m.phase !== "bot_scheduled")
+  const recent = v.meetings.filter((m) => m.date <= TODAY && m.phase !== "scheduled" && m.phase !== "bot_scheduled")
 
   return (
     <>
@@ -196,14 +205,14 @@ function MemberBlocks() {
   const v = useViews()
   const mine = v.myTasks.filter((t) => t.status !== "done")
   const myMeetings = v.upcoming.filter((m) => m.participants.some((p) => p.userId === ME))
-  const weekEnd = addDays(DEMO_TODAY, 6)
+  const weekEnd = addDays(TODAY, 6)
   return (
     <>
       <div className={grid4}>
         <KpiCard label="Việc của tôi" value={mine.length} icon={CircleCheck} />
         <KpiCard
           label="Đến hạn 7 ngày tới"
-          value={mine.filter((t) => t.deadline && t.deadline >= DEMO_TODAY && t.deadline <= weekEnd).length}
+          value={mine.filter((t) => t.deadline && t.deadline >= TODAY && t.deadline <= weekEnd).length}
           icon={CalendarDays}
           tone="warn"
         />
@@ -234,10 +243,11 @@ function MemberBlocks() {
   )
 }
 
-function AdminBlocks({ audit }: { audit: ReturnType<typeof useWorkspace>["audit"] }) {
+function AdminBlocks() {
   const v = useViews()
+  const monthStart = `${TODAY.slice(0, 7)}-01`
   const byProject = projects
-    .map((p) => [p, v.meetings.filter((m) => m.projectId === p.id && m.date >= "2026-10-01").length] as const)
+    .map((p) => [p, v.meetings.filter((m) => m.projectId === p.id && m.date >= monthStart).length] as const)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 4)
   const max = Math.max(1, ...byProject.map(([, n]) => n))
@@ -248,12 +258,12 @@ function AdminBlocks({ audit }: { audit: ReturnType<typeof useWorkspace>["audit"
       <div className={grid4}>
         <KpiCard label="Thành viên" value={workspaceMembers.filter((m) => m.role !== "GUEST").length} icon={Users} />
         <KpiCard label="Dự án" value={projects.length} icon={Folder} tone="ok" />
-        <KpiCard label="Cuộc họp tháng 10" value={v.meetings.filter((m) => m.date >= "2026-10-01").length} icon={CalendarDays} tone="ai" />
-        <KpiCard label="Lỗi tích hợp" value={syncHistory.filter((s) => s.status === "failed").length} icon={Plug} tone="bad" />
+        <KpiCard label="Cuộc họp tháng này" value={v.meetings.filter((m) => m.date >= monthStart).length} icon={CalendarDays} tone="ai" />
+        <KpiCard label="Bản ghi lỗi" value={v.meetings.filter((m) => m.phase === "failed").length} icon={CircleAlert} tone="bad" />
       </div>
       <div className={grid3}>
         <Panel>
-          <PanelHeader title="Cuộc họp theo dự án">
+          <PanelHeader title="Cuộc họp tháng này theo dự án">
             <Button asChild variant="ghost" size="sm">
               <Link href="/projects">Xem tất cả</Link>
             </Button>
@@ -268,52 +278,10 @@ function AdminBlocks({ audit }: { audit: ReturnType<typeof useWorkspace>["audit"
                 <span className="text-right font-semibold tabular-nums">{n}</span>
               </div>
             ))}
+            {byProject.length === 0 && <p className="text-muted-foreground">Chưa có dự án</p>}
           </PanelBody>
         </Panel>
-        <ListPanel title="Mẫu giọng chờ xác nhận" href="/settings/voice" count={v.pendingVoice.length}>
-          {v.pendingVoice.slice(0, 3).map((s) => (
-            <Link key={s.id} href="/settings/voice" className={rowLinkClass}>
-              <PersonAvatar id={s.userId} size="sm" />
-              <RowTitle>{getPerson(s.userId).name}</RowTitle>
-              <span className="font-mono text-xs text-muted-foreground">{s.length}</span>
-              <Badge variant="warn">Chờ</Badge>
-            </Link>
-          ))}
-        </ListPanel>
-        <ListPanel title="Tích hợp" href="/settings/integrations">
-          {integrations.slice(0, 3).map((i) => (
-            <div key={i.id} className={rowClass}>
-              <span className="grid size-7 place-items-center rounded-lg text-xs font-bold text-white" style={{ background: i.color }}>
-                {i.letter}
-              </span>
-              <RowTitle>{i.name}</RowTitle>
-              <Badge variant={i.status === "connected" ? "ok" : i.status === "error" ? "warn" : "default"}>{i.statusLabel}</Badge>
-            </div>
-          ))}
-        </ListPanel>
-      </div>
-      <div className={grid3}>
-        <ListPanel title="Nhật ký gần đây" href="/settings/audit">
-          {audit.slice(0, 3).map((a) => (
-            <div key={`${a.at}${a.target}`} className={rowClass}>
-              <PersonAvatar id={a.actorId} size="sm" />
-              <RowTitle>
-                {a.action} · <span className="font-medium">{a.target}</span>
-              </RowTitle>
-              <span className="font-mono text-xs text-muted-foreground">{a.at}</span>
-            </div>
-          ))}
-        </ListPanel>
-        <Panel>
-          <PanelHeader title="Dung lượng">
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/settings/storage">Cấu hình</Link>
-            </Button>
-          </PanelHeader>
-          <PanelBody>
-            <StorageBars />
-          </PanelBody>
-        </Panel>
+        <TaskStatusPanel />
         <ListPanel title="Bản ghi đang xử lý / lỗi" href="/meetings/processing" count={inPipeline.length}>
           {inPipeline.slice(0, 3).map((m) => (
             <Link key={m.id} href={`/meetings/${m.id}`} className={rowLinkClass}>
@@ -324,21 +292,5 @@ function AdminBlocks({ audit }: { audit: ReturnType<typeof useWorkspace>["audit"
         </ListPanel>
       </div>
     </>
-  )
-}
-
-export function StorageBars() {
-  return (
-    <div className="flex flex-col gap-3">
-      {storageUsage.map((s) => (
-        <div key={s.label} className="grid grid-cols-[110px_1fr_40px] items-center gap-2.5 text-[13px]">
-          <span>{s.label}</span>
-          <span className="h-2.5 overflow-hidden rounded-[5px] bg-muted">
-            <i className="block h-full rounded-[5px]" style={{ width: `${s.pct}%`, background: s.color }} />
-          </span>
-          <span className="text-right font-semibold tabular-nums">{s.pct}%</span>
-        </div>
-      ))}
-    </div>
   )
 }

@@ -10,7 +10,7 @@ import {
 
 import type { Access } from "@/lib/permissions"
 
-export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks" | "pendingVoice"
+export type BadgeKey = "pendingMinutes" | "pendingReviews" | "risks"
 
 export type NavLeaf = {
   title: string | ((access: Access) => string)
@@ -27,16 +27,12 @@ export type NavEntry = {
   show?: (access: Access) => boolean
 }
 
-const notGuest = (a: Access) => !a.isGuest
-
 /** Menu chính. Mục nào hiện ra phụ thuộc quyền (PROJECT_OVERVIEW §13). */
 export const mainNav: NavEntry[] = [
-  { title: "Tổng quan", icon: LayoutGrid, href: "/dashboard", show: notGuest },
-  { title: "Cuộc họp được mời", icon: CalendarDays, href: "/invited", show: (a) => a.isGuest },
+  { title: "Tổng quan", icon: LayoutGrid, href: "/dashboard" },
   {
     title: "Cuộc họp",
     icon: CalendarDays,
-    show: notGuest,
     children: [
       { title: "Lịch họp sắp tới", href: "/meetings/upcoming" },
       { title: "Chờ duyệt", href: "/meetings/pending", badge: { key: "pendingMinutes", tone: "ai" }, show: (a) => a.canReview },
@@ -45,11 +41,10 @@ export const mainNav: NavEntry[] = [
       { title: "Tất cả cuộc họp", href: "/meetings" },
     ],
   },
-  { title: "Dự án", icon: Folder, href: "/projects", show: notGuest },
+  { title: "Dự án", icon: Folder, href: "/projects" },
   {
     title: "Công việc",
     icon: ListChecks,
-    show: notGuest,
     children: [
       { title: "Task cần duyệt", href: "/work/review", badge: { key: "pendingReviews", tone: "ai" }, show: (a) => a.canReview },
       { title: (a) => (a.canReview ? "Task board" : "Việc của tôi"), href: "/work/board" },
@@ -57,7 +52,7 @@ export const mainNav: NavEntry[] = [
       { title: "Cảnh báo", href: "/work/alerts", badge: { key: "risks", tone: "bad" } },
     ],
   },
-  { title: "Tri thức", icon: BookOpen, href: "/knowledge", show: notGuest },
+  { title: "Tri thức", icon: BookOpen, href: "/knowledge" },
 ]
 
 const adminOnly = (a: Access) => a.canAdminWorkspace
@@ -68,17 +63,12 @@ export const settingsNav: NavEntry = {
   children: [
     { title: "Tài khoản", href: "/settings/account" },
     { title: "Thành viên & quyền", href: "/settings/members", show: adminOnly },
-    { title: "Mẫu giọng", href: "/settings/voice", badge: { key: "pendingVoice", tone: "ai" }, show: adminOnly },
     { title: "Tích hợp", href: "/settings/integrations", show: adminOnly },
-    { title: "Mẫu biên bản", href: "/settings/templates", show: adminOnly },
-    { title: "Lưu trữ dữ liệu", href: "/settings/storage", show: adminOnly },
-    { title: "Nhật ký hoạt động", href: "/settings/audit", show: adminOnly },
   ],
 }
 
-export function homeFor(access: Access) {
-  return access.isGuest ? "/invited" : "/dashboard"
-}
+/** Trang chính sau khi đăng nhập, như nhau với mọi vai trò. */
+export const HOME = "/dashboard"
 
 export function leafTitle(leaf: NavLeaf, access: Access) {
   return typeof leaf.title === "function" ? leaf.title(access) : leaf.title

@@ -9,7 +9,6 @@ import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab
 import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
 import { OverviewTab } from "@/components/meeting/overview-tab"
 import { TasksTab } from "@/components/meeting/tasks-tab"
-import { RecordActions, canRecordNow } from "@/components/meeting/record-actions"
 import { TranscriptTab } from "@/components/meeting/transcript-tab"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -63,7 +62,6 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
             ? "Đây là ghi âm cá nhân, chỉ người tạo xem được."
             : "Quyền đọc xét theo dự án và chế độ hiển thị của cuộc họp."
         }
-        requestable={meeting.visibility !== "private"}
       />
     )
   }
@@ -121,7 +119,8 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   let actions: React.ReactNode = null
   // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
   if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
-  else if (canRecordNow(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
+  else if (meeting.phase === "scheduled" && meeting.sourceType === "in_person" && access.canCreateMeeting)
+    actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải tệp ghi âm</Button>
   else if (meeting.phase === "scheduled")
     actions = (
       <Badge variant="info">

@@ -11,7 +11,6 @@ import {
   type ApiSegment,
   type ApiTask,
   type LiveMinutes,
-  clearDemoOnlyData,
   dateToIso,
   registerPeople,
   replaceProjects,
@@ -33,7 +32,7 @@ import { setToday } from "@/lib/data/meetings"
 import type {
   ActionItem,
   AgendaItem,
-  DemoRole,
+  UiRole,
   Meeting,
   MinutesStatus,
   Note,
@@ -63,7 +62,7 @@ type Workspace = { _id: string; name: string; role: WorkspaceRole }
  * Đăng nhập rồi chọn workspace đầu tiên mình là thành viên. Trả về vai trò
  * giao diện để dựng menu: Owner/Admin → admin, là PM ở ít nhất một dự án → pm.
  */
-export async function signIn(username: string, password: string): Promise<{ session: Session; role: DemoRole }> {
+export async function signIn(username: string, password: string): Promise<{ session: Session; role: UiRole }> {
   const tokens = await api<{ accessToken: string; refreshToken: string }>("/auth/login", {
     method: "POST",
     body: { username, password, platform: "Web" },
@@ -99,13 +98,14 @@ export async function signIn(username: string, password: string): Promise<{ sess
   }
   saveSession(session)
 
-  let role: DemoRole = "member"
-  if (workspace.role === "OWNER" || workspace.role === "ADMIN") role = "admin"
-  else {
-    const projects = await api<ApiProject[]>("/me/projects", { query: { workspaceId: workspace._id } })
-    if (projects.some((p) => p.myRole === "PM")) role = "pm"
-  }
-  return { session, role }
+  const projects = await api<ApiProject[]>("/me/projects", { query: { workspaceId: workspace._id } })
+  return { session, role: uiRoleOf(workspace.role, projects) }
+}
+
+/** Owner/Admin → admin, là PM ở ít nhất một dự án → pm, còn lại → member. */
+function uiRoleOf(workspaceRole: string, projects: ApiProject[]): UiRole {
+  if (workspaceRole === "OWNER" || workspaceRole === "ADMIN") return "admin"
+  return projects.some((p) => p.myRole === "PM") ? "pm" : "member"
 }
 
 const slugOf = (name: string) =>
@@ -153,7 +153,7 @@ export function changePassword(oldPass: string, newPass: string) {
 /** Nạp người, dự án, cuộc họp, task mình xem được; ghi người và dự án vào bảng dùng chung. */
 export async function loadWorkspace(
   session: Session
-): Promise<{ meetings: Meeting[]; tasks: ActionItem[]; reviews: ReviewItem[] }> {
+): Promise<{ meetings: Meeting[]; tasks: ActionItem[]; reviews: ReviewItem[]; role: UiRole }> {
   const query = { workspaceId: session.workspaceId }
   const [members, projects, apiMeetings, tasks, reviewItems] = await Promise.all([
     api<ApiMember[]>("/me/members", { query }),
@@ -165,11 +165,10 @@ export async function loadWorkspace(
   registerPeople(session.userId, members)
   replaceProjects(projects)
   setToday(todayIso())
-  clearDemoOnlyData()
   const meetings = apiMeetings.map(toMeeting)
   // Chưa có transcript ở đây: mốc thời gian của câu nguồn có khi mở cuộc họp.
   const reviews = meetings.flatMap((m) => toReviews(reviewItems.filter((i) => i.meetingId === m.id), m, []))
-  return { meetings, tasks: tasks.map(toTask), reviews }
+  return { meetings, tasks: tasks.map(toTask), reviews, role: uiRoleOf(session.workspaceRole, projects) }
 }
 
 /* ---------- Chi tiết cuộc họp ---------- */

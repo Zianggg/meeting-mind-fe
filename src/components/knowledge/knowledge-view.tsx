@@ -21,13 +21,14 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ApiError, getSession } from "@/lib/api/client"
 import * as live from "@/lib/api/live"
-import { INSUFFICIENT, cannedAnswers, notebook } from "@/lib/data/knowledge"
 import { shortDate } from "@/lib/format"
-import { matchesSearch, normalizeSearch } from "@/lib/text"
+import { matchesSearch } from "@/lib/text"
+
+const INSUFFICIENT = "Chưa đủ thông tin trong các cuộc họp bạn có quyền xem."
 
 type EntryType = "Transcript" | "Biên bản" | "Quyết định" | "Công việc" | "Ghi chú" | "Tài liệu"
 
-/** Một hàng notebook, chung cho dữ liệu mẫu và nguồn đã lập chỉ mục ở backend. */
+/** Một hàng notebook: một nguồn đã lập chỉ mục ở backend. */
 type Entry = {
   id: string
   title: string
@@ -62,8 +63,7 @@ const typeTone: Record<EntryType, BadgeVariant> = {
   "Tài liệu": "default",
 }
 
-const DEMO_TYPES: EntryType[] = ["Biên bản", "Ghi chú", "Tài liệu"]
-const LIVE_TYPES: EntryType[] = ["Transcript", "Biên bản", "Quyết định", "Công việc", "Tài liệu"]
+const TYPES: EntryType[] = ["Transcript", "Biên bản", "Quyết định", "Công việc", "Tài liệu"]
 
 const sourceLabel: Record<live.KnowledgeSourceType, EntryType> = {
   transcript: "Transcript",
@@ -82,8 +82,8 @@ const sourceTab: Record<live.KnowledgeSourceType, string> = {
   document: "overview",
 }
 
-/** Câu gợi ý dùng được với mọi workspace, khác bộ câu hỏi mẫu của bản demo. */
-const LIVE_SUGGESTIONS = [
+/** Câu gợi ý dùng được với mọi workspace. */
+const SUGGESTIONS = [
   "Nhóm đã chốt những quyết định nào?",
   "Ai đang phụ trách việc gì, hạn khi nào?",
   "Còn vấn đề nào chưa chốt?",
@@ -192,7 +192,7 @@ function Rich({ text }: { text: string }) {
 
 export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   const router = useRouter()
-  const { access, meetings, isLive } = useWorkspace()
+  const { access, meetings } = useWorkspace()
   const [query, setQuery] = useState(initialQuery)
   const [selected, setSelected] = useState<string[]>([])
   const [type, setType] = useState<EntryType | "">("")
@@ -200,14 +200,14 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [pending, setPending] = useState(false)
   const [uploading, setUploading] = useState(false)
-  // Chế độ live: nguồn đã lập chỉ mục ở ai-service (Core lọc theo quyền). null = đang tải.
+  // Nguồn đã lập chỉ mục ở ai-service (Core lọc theo quyền). null = đang tải.
   const [sources, setSources] = useState<live.KnowledgeSource[] | null>(null)
   const [sourcesError, setSourcesError] = useState<string | null>(null)
   // Hội thoại lưu ở server. Trang chỉ render phía client sau khi nạp workspace
   // (WorkspaceProvider) nên đọc localStorage ngay lúc khởi tạo được.
   const [threads, setThreads] = useState<live.KnowledgeThreadSummary[] | null>(null)
   const [threadsError, setThreadsError] = useState<string | null>(null)
-  const [threadId, setThreadId] = useState<string | null>(() => (isLive ? rememberedThread() : null))
+  const [threadId, setThreadId] = useState<string | null>(() => rememberedThread())
   const [loadingThread, setLoadingThread] = useState(threadId !== null)
   // Hội thoại đang mở, đọc trong callback để bỏ kết quả về muộn của hội thoại đã rời.
   const activeRef = useRef(threadId)
@@ -229,8 +229,8 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   )
 
   useEffect(() => {
-    if (isLive) void fetchSources()
-  }, [isLive, fetchSources])
+    void fetchSources()
+  }, [fetchSources])
 
   const fetchThreads = useCallback(
     () =>
@@ -281,10 +281,9 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   )
 
   useEffect(() => {
-    if (!isLive) return
     void fetchThreads()
     if (activeRef.current) void loadThread(activeRef.current, true)
-  }, [isLive, fetchThreads, loadThread])
+  }, [fetchThreads, loadThread])
 
   const openThread = (id: string) => {
     selectThread(id)
@@ -319,15 +318,8 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
       .catch((err) => toast.error("Xóa không thành công", { description: errorText(err) }))
   }
 
-  const canSee = (meetingId: string) => {
-    const m = meetings.find((x) => x.id === meetingId)
-    return !!m && access.canViewMeeting(m)
-  }
-
-  // Lọc quyền trước khi truy xuất: mục và nguồn ngoài quyền không bao giờ được dùng (§6.12).
-  // Chế độ live thì Core đã lọc ở server.
-  const allEntries: Entry[] = isLive
-    ? (sources ?? [])
+  // Core đã lọc nguồn theo quyền ở server: nguồn ngoài quyền không bao giờ tới đây (§6.12).
+  const allEntries: Entry[] = (sources ?? [])
         .map((s) => ({
           id: `${s.sourceType}:${s.sourceId}`,
           title: s.title || s.meetingTitle,
@@ -338,51 +330,19 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
           href: `/meetings/${s.meetingId}?tab=${sourceTab[s.sourceType] ?? "overview"}`,
         }))
         .sort((a, b) => b.date.localeCompare(a.date))
-    : notebook
-        .filter((n) => canSee(n.meetingId))
-        .map((n) => ({ ...n, href: `/meetings/${n.meetingId}` }))
   const entries = allEntries.filter(
     (n) =>
       inSelection(selected, n.projectId) && (!type || n.type === type) && matchesSearch(query, n.title, n.subtitle ?? "")
   )
 
   // Cuộc họp gắn được tài liệu: quyền thật do backend xét (ngang sửa biên bản).
-  const uploadTargets = isLive ? meetings.filter((m) => m.serverChecked && access.canEditTranscript(m)) : []
+  const uploadTargets = meetings.filter((m) => m.serverChecked && access.canEditTranscript(m))
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: "nearest" })
   }, [messages.length, pending])
 
-  const askDemo = (question: string) => {
-    const needle = normalizeSearch(question)
-    const hit =
-      cannedAnswers.find((a) => normalizeSearch(a.question) === needle) ??
-      cannedAnswers.find((a) => {
-        const words = normalizeSearch(a.question)
-          .split(/\s+/)
-          .filter((w) => w.length > 3)
-        return words.filter((w) => needle.includes(w)).length >= 2
-      })
-    const citations = hit?.citations.filter((c) => canSee(c.meetingId)) ?? []
-    const answer: Message =
-      hit && hit.answer && citations.length
-        ? {
-            role: "assistant",
-            text: hit.answer,
-            list: hit.list,
-            citations: citations.map((c, j) => ({
-              n: j + 1,
-              label: c.label,
-              at: c.at,
-              href: `/meetings/${c.meetingId}?tab=transcript`,
-            })),
-          }
-        : { role: "assistant", text: INSUFFICIENT, citations: [], insufficient: true }
-    setMessages((m) => [...m, { role: "user", text: question }, answer])
-  }
-
   const ask = (question: string) => {
-    if (!isLive) return askDemo(question)
     if (pending || loadingThread) return
     const asked: Message = { role: "user", text: question }
     const thread = threadId
@@ -416,7 +376,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
       .finally(() => setPending(false))
   }
 
-  const suggestions = isLive ? LIVE_SUGGESTIONS : cannedAnswers.map((a) => a.question)
+  const suggestions = SUGGESTIONS
 
   return (
     <>
@@ -441,7 +401,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
             <ProjectPicker options={access.visibleProjectIds} value={selected} onChange={setSelected} />
             <NativeSelect value={type} onChange={(e) => setType(e.target.value as EntryType | "")} aria-label="Loại">
               <option value="">Mọi loại</option>
-              {(isLive ? LIVE_TYPES : DEMO_TYPES).map((t) => (
+              {TYPES.map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </NativeSelect>
@@ -474,9 +434,9 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
               {entries.length === 0 && (
                 <TableRow className="hover:bg-transparent">
                   <TableCell colSpan={4} className="py-6 text-center whitespace-normal text-muted-foreground">
-                    {isLive && sources === null ? (
+                    {sources === null ? (
                       "Đang tải nguồn…"
-                    ) : isLive && sourcesError ? (
+                    ) : sourcesError ? (
                       <span className="inline-flex flex-wrap items-center justify-center gap-2">
                         Chưa tải được nguồn: {sourcesError}
                         <Button
@@ -490,7 +450,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
                           Thử lại
                         </Button>
                       </span>
-                    ) : isLive && allEntries.length === 0 ? (
+                    ) : allEntries.length === 0 ? (
                       "Chưa có nguồn nào được lập chỉ mục"
                     ) : (
                       "Không có mục phù hợp"
@@ -506,23 +466,21 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
           <PanelHeader title="Hỏi đáp AI">
             <Badge variant="info">Có trích nguồn</Badge>
           </PanelHeader>
-          {isLive && (
-            <ThreadSwitcher
-              threads={threads}
-              error={threadsError}
-              activeId={threadId}
-              disabled={pending}
-              canStartNew={threadId !== null || messages.length > 0}
-              onOpen={openThread}
-              onNew={newThread}
-              onRename={renameThread}
-              onDelete={deleteThread}
-              onRetry={() => {
-                setThreads(null)
-                void fetchThreads()
-              }}
+          <ThreadSwitcher
+            threads={threads}
+            error={threadsError}
+            activeId={threadId}
+            disabled={pending}
+            canStartNew={threadId !== null || messages.length > 0}
+            onOpen={openThread}
+            onNew={newThread}
+            onRename={renameThread}
+            onDelete={deleteThread}
+            onRetry={() => {
+              setThreads(null)
+              void fetchThreads()
+            }}
             />
-          )}
           <div className="flex max-h-[60vh] min-h-70 flex-col gap-3.5 overflow-y-auto p-4.5" aria-live="polite">
             {loadingThread && <p className="text-[13px] text-muted-foreground">Đang tải cuộc trò chuyện…</p>}
             {messages.length === 0 && !loadingThread && (

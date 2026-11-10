@@ -10,10 +10,10 @@ export type ProjectRole = "PM" | "MEMBER" | "VIEWER"
 export type Discipline = "BACKEND" | "FRONTEND" | "QA" | "BA" | "DESIGN" | "CLIENT"
 
 /**
- * Góc nhìn dùng để xem thử giao diện theo từng vai trò. Đây không phải một cột
- * trong DB: mỗi góc nhìn quy ra quyền workspace + quyền từng project của người dùng.
+ * Vai trò giao diện, tính lúc đăng nhập từ quyền workspace và quyền từng project
+ * (live.ts). Đây không phải một cột trong DB; chỉ dùng để dựng menu.
  */
-export type DemoRole = "admin" | "pm" | "member" | "guest"
+export type UiRole = "admin" | "pm" | "member"
 
 /* ---------- Con người ---------- */
 
@@ -212,12 +212,3 @@ export type RiskFlag = {
   deadline?: string | null
   reason?: string
 }
-
-/* ---------- Ghi âm trực tiếp ---------- */
-
-export type RecordingTarget =
-  | { kind: "meeting"; meetingId: string }
-  | { kind: "quick"; projectId: string }
-  | { kind: "personal" }
-
-export type RecordingState = "idle" | "recording" | "paused"

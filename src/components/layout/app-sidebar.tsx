@@ -2,13 +2,12 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { usePathname, useRouter } from "next/navigation"
-import { Bot, ChevronDown, Mic, Plus, Upload } from "lucide-react"
+import { usePathname } from "next/navigation"
+import { Bot, ChevronDown, Plus, Upload } from "lucide-react"
 import { cn } from "cn"
 
 import { Logo } from "@/components/brand/logo"
 import { UserMenu } from "@/components/layout/user-menu"
-import { useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import {
@@ -26,7 +25,7 @@ import {
 } from "@/components/ui/sidebar"
 import { useViews } from "@/hooks/use-views"
 import {
-  homeFor,
+  HOME,
   isEntryActive,
   isLeafActive,
   leafTitle,
@@ -41,10 +40,8 @@ const quickClass =
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const router = useRouter()
   const { access } = useWorkspace()
   const views = useViews()
-  const recording = useRecording()
   const { openDialog } = useUi()
   const { isMobile, setOpenMobile } = useSidebar()
 
@@ -52,23 +49,16 @@ export function AppSidebar() {
     pendingMinutes: views.pendingMinutes.length,
     pendingReviews: views.pendingReviews.length,
     risks: views.risks.length,
-    pendingVoice: views.pendingVoice.length,
   }
 
   const closeOnMobile = () => {
     if (isMobile) setOpenMobile(false)
   }
 
-  const startRecording = () => {
-    closeOnMobile()
-    if (recording.active) router.push("/record")
-    else openDialog({ kind: "record-setup" })
-  }
-
   return (
     <Sidebar>
       <SidebarHeader className="gap-3.5 px-3.5 pt-4.5">
-        <Link href={homeFor(access)} onClick={closeOnMobile} className="w-fit rounded-lg px-1.5 pb-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <Link href={HOME} onClick={closeOnMobile} className="w-fit rounded-lg px-1.5 pb-1.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <Logo />
         </Link>
         {access.canCreateMeeting && (
@@ -84,25 +74,7 @@ export function AppSidebar() {
               <Plus className="size-4.5" strokeWidth={2.6} />
               Cuộc họp mới
             </button>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={startRecording}
-                className={cn(quickClass, recording.active && "border-bad-soft bg-bad-soft text-bad hover:border-bad-soft hover:bg-bad-soft hover:text-bad")}
-              >
-                <Mic />
-                Ghi âm
-                {recording.active && (
-                  <span
-                    className={cn(
-                      "absolute top-1.5 right-2 size-2.25 rounded-full",
-                      recording.state === "paused" ? "bg-warn" : "animate-pulse-ring bg-bad"
-                    )}
-                  >
-                    <span className="sr-only">{recording.state === "paused" ? "Đang tạm dừng ghi" : "Đang ghi âm"}</span>
-                  </span>
-                )}
-              </button>
+            <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
                 className={quickClass}
