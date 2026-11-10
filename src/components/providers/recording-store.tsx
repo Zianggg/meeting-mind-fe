@@ -23,7 +23,8 @@ export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "upload
 
 type Session = { meetingId: string; title: string; deviceId: string; micLabel: string }
 export type SessionNote = { type: NoteType; body: string; at: string }
-export type LiveLine = { text: string; at: string }
+/** Nhận dạng của trình duyệt không biết ai nói: người ghi chọn, null = chưa rõ. */
+export type LiveLine = { text: string; at: string; speakerId: string | null }
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
 function pickMimeType() {
@@ -68,6 +69,9 @@ function useRecordingState() {
   const [liveTranscript, setLiveTranscript] = useState(false)
   const [lines, setLines] = useState<LiveLine[]>([])
   const [interim, setInterim] = useState("")
+  const [speaker, setSpeakerState] = useState<string | null>(null)
+  // Câu mới gắn người đang nói lúc câu đó xong, đọc trong onresult nên cần ref.
+  const speakerRef = useRef<string | null>(null)
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -111,7 +115,7 @@ function useRecordingState() {
         const r = e.results[i]
         const text = r[0].transcript.trim()
         if (!text) continue
-        if (r.isFinal) setLines((l) => [...l, { text, at: hhmmss(elapsedSeconds()) }])
+        if (r.isFinal) setLines((l) => [...l, { text, at: hhmmss(elapsedSeconds()), speakerId: speakerRef.current }])
         else pending += `${text} `
       }
       setInterim(pending.trim())
@@ -151,6 +155,8 @@ function useRecordingState() {
     setNotes([])
     setLines([])
     setInterim("")
+    speakerRef.current = null
+    setSpeakerState(null)
     setSession(null)
     setPhase("idle")
   }, [])
@@ -184,6 +190,7 @@ function useRecordingState() {
       liveTranscript,
       lines,
       interim,
+      speaker,
       /** Đã chọn cuộc họp (sẵn sàng, đang ghi hoặc chưa tải lên xong). */
       active: phase !== "idle",
       /** Đang thu hoặc có bản ghi chưa tải lên: không được đổi cuộc họp. */
@@ -247,6 +254,17 @@ function useRecordingState() {
 
       setLiveTranscript,
 
+      /** Người đang nói: các câu phiên âm trực tiếp sau đó gắn người này. */
+      setSpeaker(id: string | null) {
+        speakerRef.current = id
+        setSpeakerState(id)
+      },
+
+      /** Sửa người nói của một câu đã phiên âm. */
+      setLineSpeaker(index: number, id: string | null) {
+        setLines((l) => l.map((line, i) => (i === index ? { ...line, speakerId: id } : line)))
+      },
+
       /** Ghi chú cá nhân tại mốc đang ghi, lưu ngay vào cuộc họp (không chờ tải bản ghi). */
       addNote(type: NoteType, body: string) {
         if (!session) return
@@ -302,7 +320,7 @@ function useRecordingState() {
         reset()
       },
     }),
-    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, upload, reset, addNotes]
+    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, upload, reset, addNotes]
   )
 }
 

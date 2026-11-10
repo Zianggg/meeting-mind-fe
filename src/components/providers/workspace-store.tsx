@@ -106,6 +106,17 @@ function useWorkspaceState(initialRole: UiRole) {
     }
   }, [onApiError])
 
+  // Bản ghi đang phiên âm, phân tích: hỏi lại server định kỳ để thấy kết quả
+  // ngay khi xong, không phải tải lại trang.
+  const processing = data.meetings.some((m) => m.phase === "processing")
+  useEffect(() => {
+    if (!processing) return
+    const id = setInterval(() => {
+      if (!document.hidden) void reloadWorkspace()
+    }, 10_000)
+    return () => clearInterval(id)
+  }, [processing, reloadWorkspace])
+
   // Phiên nằm trong localStorage nên chỉ đọc được sau khi mount; server và lần
   // render đầu đều hiện "Đang tải".
   useEffect(() => {

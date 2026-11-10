@@ -2,12 +2,13 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
-import { Eye, EyeOff, Lock, UserRound } from "lucide-react"
+import { CircleAlert, Eye, EyeOff, Lock, UserRound } from "lucide-react"
 import { toast } from "sonner"
+import { cn } from "cn"
 
 import { AuthCard } from "@/components/auth/auth-card"
 import { Button } from "@/components/ui/button"
-import { clearSession } from "@/lib/api/client"
+import { ApiError, clearSession } from "@/lib/api/client"
 import { signIn as apiSignIn } from "@/lib/api/live"
 import { HOME } from "@/lib/navigation"
 import { writeRoleCookie } from "@/lib/session"
@@ -15,16 +16,31 @@ import { writeRoleCookie } from "@/lib/session"
 export const iconFieldClass =
   "flex h-11 items-center gap-2 rounded-xl border border-input bg-card px-3 text-faint focus-within:border-primary focus-within:ring-3 focus-within:ring-primary-soft [&_input]:h-full [&_input]:min-w-0 [&_input]:flex-1 [&_input]:bg-transparent [&_input]:text-foreground [&_input]:outline-none"
 
+const invalidFieldClass = "border-bad focus-within:border-bad focus-within:ring-bad-soft"
+
+/** Lỗi đăng nhập dễ hiểu: sai thông tin, mất kết nối, hoặc lỗi nghiệp vụ (chưa có workspace…). */
+function loginErrorOf(err: unknown) {
+  if (err instanceof ApiError) {
+    if (err.status === 401) return "Tên đăng nhập hoặc mật khẩu không đúng"
+    if (err.status >= 500) return "Máy chủ đang gặp sự cố, thử lại sau ít phút"
+    return err.message
+  }
+  if (err instanceof TypeError) return "Không kết nối được máy chủ, kiểm tra mạng rồi thử lại"
+  return err instanceof Error ? err.message : String(err)
+}
+
 export function LoginForm() {
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
   const [show, setShow] = useState(false)
+  const [error, setError] = useState<{ message: string; fields: boolean } | null>(null)
 
   /** Đăng nhập thật vào core-service. */
   const signIn = async () => {
-    if (!email.trim() || !password) return toast.error("Nhập tên đăng nhập và mật khẩu")
+    if (!email.trim() || !password) return setError({ message: "Nhập tên đăng nhập và mật khẩu", fields: true })
+    setError(null)
     setPending(true)
     try {
       const { session, role: realRole } = await apiSignIn(email.trim(), password)
@@ -33,7 +49,7 @@ export function LoginForm() {
       router.push(HOME)
     } catch (err) {
       clearSession()
-      toast.error("Đăng nhập thất bại", { description: err instanceof Error ? err.message : String(err) })
+      setError({ message: loginErrorOf(err), fields: err instanceof ApiError && err.status === 401 })
     } finally {
       setPending(false)
     }
@@ -51,20 +67,35 @@ export function LoginForm() {
     >
       <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
         Tên đăng nhập hoặc Email
-        <span className={iconFieldClass}>
+        <span className={cn(iconFieldClass, error?.fields && invalidFieldClass)}>
           <UserRound className="size-4.5" />
-          <input value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" placeholder="admin" />
+          <input
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value)
+              setError(null)
+            }}
+            autoComplete="username"
+            placeholder="admin"
+            aria-invalid={error?.fields || undefined}
+            aria-describedby={error ? "login-error" : undefined}
+          />
         </span>
       </label>
       <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
         Mật khẩu
-        <span className={iconFieldClass}>
+        <span className={cn(iconFieldClass, error?.fields && invalidFieldClass)}>
           <Lock className="size-4.5" />
           <input
             type={show ? "text" : "password"}
             value={password}
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value)
+              setError(null)
+            }}
             autoComplete="current-password"
+            aria-invalid={error?.fields || undefined}
+            aria-describedby={error ? "login-error" : undefined}
           />
           <button
             type="button"
@@ -76,6 +107,12 @@ export function LoginForm() {
           </button>
         </span>
       </label>
+      {error && (
+        <p id="login-error" role="alert" className="-mt-1 flex items-center gap-1.5 text-[13px] font-medium text-bad">
+          <CircleAlert className="size-4 shrink-0" />
+          {error.message}
+        </p>
+      )}
       <Button type="submit" size="xl" disabled={pending}>
         {pending ? "Đang đăng nhập…" : "Đăng nhập →"}
       </Button>

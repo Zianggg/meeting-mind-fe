@@ -11,15 +11,70 @@ import { MicLevel } from "@/components/overlays/record-dialog"
 import { speechRecognitionCtor, useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"
 import { EmptyState } from "@/components/shared/empty-state"
+import { useWorkspace } from "@/components/providers/workspace-store"
+import { PersonAvatar } from "@/components/shared/person"
 import { CountChip, Panel, PanelHeader } from "@/components/shared/panel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import { ME, getPerson } from "@/lib/data/people"
 import type { NoteType } from "@/lib/data/types"
+import { workspaceMembers } from "@/lib/data/workspace"
 import { hhmmss } from "@/lib/format"
 
 const noteTypes: NoteType[] = ["info", "decision", "action", "question", "idea"]
+
+const UNKNOWN = "__unknown"
+
+/** Chip người nói như transcript: chữ cái đầu + tên; chưa rõ thì viền đứt. */
+function SpeakerChip({ id, className }: { id: string | null; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-6.5 shrink-0 items-center gap-1.5 rounded-full pr-2.5 pl-0.75 text-[12.5px] font-semibold whitespace-nowrap",
+        id ? "bg-muted" : "border border-dashed text-muted-foreground",
+        className
+      )}
+    >
+      {id ? (
+        <PersonAvatar id={id} size="xs" />
+      ) : (
+        <span className="grid size-5 place-items-center rounded-full bg-muted text-[10px]">?</span>
+      )}
+      {id ? getPerson(id).name : "Chưa rõ"}
+    </span>
+  )
+}
+
+/** Người trong cuộc họp; cuộc họp chưa mời ai thì lấy cả workspace. */
+function useSpeakers(meetingId: string) {
+  const { meetings } = useWorkspace()
+  const invited = meetings.find((m) => m.id === meetingId)?.participants.map((p) => p.userId) ?? []
+  const pool = invited.length
+    ? invited
+    : [ME, ...workspaceMembers.filter((m) => m.status === "active" && m.userId !== ME).map((m) => m.userId)]
+  return [...new Set(pool)]
+}
+
+/** Ba chấm nhấp nháy: trình duyệt đang nghe. */
+function Listening() {
+  return (
+    <span className="inline-flex gap-1 py-1.5" aria-label="Đang nghe">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="size-1.5 animate-blink rounded-full bg-faint" style={{ animationDelay: `${i * 0.2}s` }} />
+      ))}
+    </span>
+  )
+}
 
 /** Màn ghi âm cuộc họp trực tiếp: nút ghi, ghi chú theo mốc thời gian, phiên âm trực tiếp. */
 export function RecordView() {
@@ -30,6 +85,7 @@ export function RecordView() {
   const inputRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const speechSupported = !!speechRecognitionCtor()
+  const speakers = useSpeakers(rec.session?.meetingId ?? "")
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
@@ -171,7 +227,24 @@ export function RecordView() {
               aria-label="Bật phiên âm trực tiếp"
             />
           </PanelHeader>
-          <div ref={scrollRef} className="flex max-h-[50vh] min-h-0 flex-1 flex-col gap-3 overflow-auto px-4.5 py-4 lg:max-h-none">
+          {speechSupported && rec.liveTranscript && (
+            <div className="flex flex-wrap items-center gap-1.5 border-b px-4.5 py-2.5" role="radiogroup" aria-label="Người đang nói">
+              <span className="mr-1 text-xs font-semibold text-muted-foreground">Đang nói</span>
+              {[...speakers, null].map((id) => (
+                <button
+                  key={id ?? UNKNOWN}
+                  type="button"
+                  role="radio"
+                  aria-checked={rec.speaker === id}
+                  onClick={() => rec.setSpeaker(id)}
+                  className={cn("rounded-full ring-primary transition-shadow", rec.speaker === id && "ring-2")}
+                >
+                  <SpeakerChip id={id} className={cn(rec.speaker !== id && "opacity-60 hover:opacity-100")} />
+                </button>
+              ))}
+            </div>
+          )}
+          <div ref={scrollRef} className="flex max-h-[50vh] min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-4.5 py-4 lg:max-h-none">
             {!speechSupported ? (
               <EmptyState
                 icon={AlignLeft}
@@ -188,17 +261,48 @@ export function RecordView() {
                   Bật phiên âm trực tiếp
                 </Button>
               </EmptyState>
-            ) : rec.lines.length === 0 && !rec.interim ? (
-              <EmptyState title={phase === "recording" ? "Đang chờ người nói…" : "Bấm ghi âm để bắt đầu phiên âm"} className="py-6" />
+            ) : rec.lines.length === 0 && !rec.interim && phase !== "recording" ? (
+              <EmptyState
+                title="Bấm ghi âm để bắt đầu phiên âm"
+                description="Chọn người đang nói ở trên để gắn tên cho từng câu; bấm vào tên ở một câu để sửa."
+                className="py-6"
+              />
             ) : (
               <>
                 {rec.lines.map((l, i) => (
                   <div key={i} className="flex animate-rise items-start gap-2.5">
-                    <p className="flex-1">{l.text}</p>
-                    <span className="mt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger className="rounded-full" aria-label="Đổi người nói">
+                        <SpeakerChip id={l.speakerId} />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="start" className="min-w-44">
+                        <DropdownMenuLabel>Người nói</DropdownMenuLabel>
+                        <DropdownMenuRadioGroup
+                          value={l.speakerId ?? UNKNOWN}
+                          onValueChange={(v) => rec.setLineSpeaker(i, v === UNKNOWN ? null : v)}
+                        >
+                          {speakers.map((id) => (
+                            <DropdownMenuRadioItem key={id} value={id}>
+                              {getPerson(id).name}
+                            </DropdownMenuRadioItem>
+                          ))}
+                          <DropdownMenuRadioItem value={UNKNOWN}>Chưa rõ</DropdownMenuRadioItem>
+                        </DropdownMenuRadioGroup>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                    <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
+                    <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}
-                {rec.interim && <p className="text-muted-foreground italic">{rec.interim}</p>}
+                {phase === "recording" &&
+                  (rec.interim ? (
+                    <div className="flex items-start gap-2.5">
+                      <SpeakerChip id={rec.speaker} className="opacity-60" />
+                      <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
+                    </div>
+                  ) : (
+                    <Listening />
+                  ))}
               </>
             )}
           </div>

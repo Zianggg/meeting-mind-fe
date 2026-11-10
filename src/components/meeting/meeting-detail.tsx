@@ -32,11 +32,12 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
   const { access, meetings, reviews, tasks, loadMeeting } = useWorkspace()
   const meeting = meetings.find((m) => m.id === id)
 
-  // Cuộc họp lấy từ backend: nạp transcript, đề xuất AI, biên bản khi mở.
+  // Cuộc họp lấy từ backend: nạp transcript, đề xuất AI, biên bản khi mở và
+  // khi giai đoạn đổi (xử lý xong thì có transcript, biên bản).
   useEffect(() => {
     if (meeting) loadMeeting(meeting)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp lại khi đổi cuộc họp
-  }, [meeting?.id, loadMeeting])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ nạp lại khi đổi cuộc họp hoặc giai đoạn
+  }, [meeting?.id, meeting?.phase, loadMeeting])
   const notes = useVisibleNotes(id)
   const upcoming = meeting?.phase === "scheduled" || meeting?.phase === "bot_scheduled"
   const [tab, setTab] = useState<MeetingTab>(initialTab ?? (upcoming ? "overview" : "transcript"))
