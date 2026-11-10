@@ -207,9 +207,13 @@ export async function register(input: { fullname: string; email: string; passwor
   return signIn(input.email.trim().toLowerCase(), input.password)
 }
 
+/** Bỏ trống oldPass khi đặt mật khẩu lần đầu (tài khoản tạo bằng Google). */
 export function changePassword(oldPass: string, newPass: string) {
-  return api("/user/me/password", { method: "PUT", body: { oldPass, newPass } })
+  return api("/user/me/password", { method: "PUT", body: { oldPass: oldPass || undefined, newPass } })
 }
+
+/** Tài khoản đã có mật khẩu chưa (tài khoản tạo bằng Google thì chưa). */
+export const hasPassword = () => api<{ hasPassword?: boolean }>("/user/me").then((u) => u.hasPassword !== false)
 
 /* ---------- Dữ liệu workspace ---------- */
 
@@ -404,13 +408,20 @@ export const markNotificationsSeen = () =>
 
 /* ---------- Đề xuất AI ---------- */
 
-type ReviewEdit = { title?: string; assigneeId?: string | null; deadline?: string | null; priority?: Priority }
+type ReviewEdit = {
+  title?: string
+  assigneeId?: string | null
+  deadline?: string | null
+  priority?: Priority
+  approverId?: string | null
+}
 
 const reviewBody = (edit: ReviewEdit) => ({
   ...(edit.title !== undefined ? { title: edit.title } : {}),
   ...(edit.assigneeId !== undefined ? { assigneeId: toApiUser(edit.assigneeId) } : {}),
   ...(edit.deadline !== undefined ? { deadline: dateToIso(edit.deadline) } : {}),
   ...(edit.priority !== undefined ? { priority: edit.priority } : {}),
+  ...(edit.approverId !== undefined ? { approverId: toApiUser(edit.approverId) } : {}),
 })
 
 export const editReview = (id: string, edit: ReviewEdit) =>

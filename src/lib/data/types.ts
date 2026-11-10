@@ -19,8 +19,10 @@ export type UiRole = "admin" | "pm" | "member"
 
 export type Person = {
   id: string
-  /** Tên ngắn hiển thị trong danh sách, avatar. */
+  /** Họ tên hiển thị (bỏ ghi chú trong ngoặc). */
   name: string
+  /** Tên gọi (chữ cuối của họ tên): lời chào, chữ cái avatar. */
+  shortName?: string
   fullName: string
   email?: string
   /** Lớp màu nền + chữ của avatar chữ cái. */
@@ -183,6 +185,8 @@ export type ReviewItem = {
   title: string
   proposerId: string
   assigneeId: string | null
+  /** Người duyệt task sinh ra từ đề xuất; trống thì là người bấm Duyệt. */
+  approverId?: string | null
   deadline: string | null
   /** Câu gốc của deadline, giữ nguyên để đối chiếu (§6.9). */
   deadlineRawText?: string

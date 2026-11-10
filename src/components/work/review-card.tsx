@@ -39,6 +39,7 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
   const [editing, setEditing] = useState(false)
   const [assignee, setAssignee] = useState(review.assigneeId ?? "")
   const [deadline, setDeadline] = useState(review.deadline ?? "")
+  const [approver, setApprover] = useState(review.approverId ?? "")
   const members = getProject(meeting?.projectId ?? null)?.members ?? []
   const meta = reviewStatusMeta[review.status]
 
@@ -49,7 +50,12 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
 
   const saveEdit = () => {
     const stillMissing = !assignee ? "Thiếu người thực hiện" : !deadline ? "Thiếu deadline" : undefined
-    patchReview(review.id, { assigneeId: assignee || null, deadline: deadline || null, missing: stillMissing })
+    patchReview(review.id, {
+      assigneeId: assignee || null,
+      deadline: deadline || null,
+      approverId: approver || null,
+      missing: stillMissing,
+    })
     setEditing(false)
     toast("Đã cập nhật đề xuất")
   }
@@ -100,8 +106,22 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
             )}
           </dd>
           <dt className="text-muted-foreground">Người duyệt</dt>
-          <dd>
-            <Empty />
+          <dd className="font-medium">
+            {editing ? (
+              <NativeSelect className="w-full" value={approver} onChange={(e) => setApprover(e.target.value)} aria-label="Người duyệt">
+                <option value="">Người bấm Duyệt</option>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {getPerson(m.userId).name}
+                    {m.role === "PM" ? " · PM" : ""}
+                  </option>
+                ))}
+              </NativeSelect>
+            ) : review.approverId ? (
+              getPerson(review.approverId).name
+            ) : (
+              <Empty />
+            )}
           </dd>
         </dl>
         {canAct && (

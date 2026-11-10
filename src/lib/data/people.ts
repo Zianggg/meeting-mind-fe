@@ -20,6 +20,7 @@ export function getPerson(id: string): Person {
   )
 }
 
+/** Chữ cái trên avatar: chữ đầu của tên gọi ("Nguyễn Văn Hoàng" → "H"). */
 export function initialOf(person: Person) {
-  return person.name[0]
+  return (person.shortName ?? person.name.split(/\s+/).at(-1) ?? person.name)[0]
 }

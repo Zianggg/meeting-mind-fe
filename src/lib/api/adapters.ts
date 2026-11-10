@@ -123,6 +123,9 @@ export type ApiReviewItem = {
     priority?: string
     confidence?: number
     assigneeHint?: string
+    /** Đã chọn khi sửa đề xuất (id backend). */
+    assigneeId?: string | null
+    approverId?: string | null
     deadline?: string
     deadlineRawText?: string
     transcriptSequence?: number
@@ -178,10 +181,13 @@ export function registerPeople(userId: string, members: ApiMember[]) {
   members.forEach((m, i) => {
     const id = toUiUser(m.userId)!
     const fullName = m.fullname || m.username || m.userId
+    // Hiện đủ họ tên, bỏ phần ghi chú trong ngoặc ("Nguyễn Lan (thử)" → "Nguyễn Lan");
+    // tên gọi (chữ cuối) chỉ dùng cho lời chào và chữ cái trên avatar.
+    const name = fullName.replace(/\s*\([^)]*\)/g, "").trim() || fullName
     people[id] = {
       id,
-      // Tên gọi là chữ cuối của họ tên, bỏ phần ghi chú trong ngoặc ("Lan (thử)" → "Lan").
-      name: fullName.replace(/\s*\([^)]*\)/g, "").trim().split(/\s+/).at(-1) || fullName,
+      name,
+      shortName: name.split(/\s+/).at(-1) || name,
       fullName,
       email: m.email,
       tone: tones[i % tones.length],
@@ -321,7 +327,9 @@ export function toReviews(items: ApiReviewItem[], meeting: Meeting, transcript: 
         title: p.title ?? "(chưa có tiêu đề)",
         proposerId: meeting.createdById,
         // AI chỉ gợi tên; khớp sang tài khoản là việc của người duyệt (§6.9).
-        assigneeId: null,
+        // Người duyệt đã chọn khi sửa đề xuất thì lấy lại từ payload.
+        assigneeId: toUiUser(p.assigneeId) ?? null,
+        approverId: toUiUser(p.approverId) ?? null,
         deadline: p.deadline ?? null,
         deadlineRawText: p.deadlineRawText,
         priority: priorities.includes(p.priority as Priority) ? (p.priority as Priority) : "medium",

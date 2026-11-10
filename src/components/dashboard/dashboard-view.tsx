@@ -53,7 +53,7 @@ export function DashboardView() {
       <div className="grid gap-4.5 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="flex flex-col justify-center gap-2.5 rounded-[20px] border bg-linear-135 from-primary-pastel via-primary-soft via-45% to-card px-6.5 py-6">
           <Badge variant="info">{roleProfiles[role].label}</Badge>
-          <h1 className="text-[28px] font-bold tracking-tight">Chào {getPerson(ME).name} 👋</h1>
+          <h1 className="text-[28px] font-bold tracking-tight">Chào {getPerson(ME).shortName ?? getPerson(ME).name} 👋</h1>
           <span className="font-semibold text-muted-foreground">
             {weekday(TODAY)}, {longDate(TODAY)}
           </span>

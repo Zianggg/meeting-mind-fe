@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 
 import { useUi } from "@/components/providers/ui-store"
@@ -62,20 +62,31 @@ export function AccountSettings() {
 }
 
 function PasswordPanel() {
+  // Tài khoản tạo bằng Google chưa có mật khẩu: đặt lần đầu, không hỏi mật khẩu cũ.
+  const [hasPassword, setHasPassword] = useState(true)
+  useEffect(() => {
+    live
+      .hasPassword()
+      .then(setHasPassword)
+      .catch(() => undefined)
+  }, [])
   const [oldPass, setOldPass] = useState("")
   const [newPass, setNewPass] = useState("")
   const [confirm, setConfirm] = useState("")
   const [pending, setPending] = useState(false)
 
   const submit = () => {
-    if (!oldPass || !newPass) return toast.error("Nhập mật khẩu hiện tại và mật khẩu mới")
+    if ((hasPassword && !oldPass) || !newPass) return toast.error("Nhập mật khẩu hiện tại và mật khẩu mới")
     if (newPass.length < 8) return toast.error("Mật khẩu mới cần ít nhất 8 ký tự")
     if (newPass !== confirm) return toast.error("Mật khẩu nhập lại chưa khớp")
     setPending(true)
     live
       .changePassword(oldPass, newPass)
       .then(() => {
-        toast.success("Đã đổi mật khẩu")
+        toast.success(hasPassword ? "Đã đổi mật khẩu" : "Đã đặt mật khẩu", {
+          description: hasPassword ? undefined : "Giờ bạn đăng nhập được bằng email và mật khẩu này.",
+        })
+        setHasPassword(true)
         setOldPass("")
         setNewPass("")
         setConfirm("")
@@ -86,11 +97,18 @@ function PasswordPanel() {
 
   return (
     <Panel className="mt-4.5">
-      <PanelHeader title="Đổi mật khẩu" />
+      <PanelHeader title={hasPassword ? "Đổi mật khẩu" : "Đặt mật khẩu"} />
+      {!hasPassword && (
+        <p className="px-4.5 pt-3 text-[13px] text-muted-foreground">
+          Tài khoản này được tạo bằng Google nên chưa có mật khẩu. Đặt mật khẩu để đăng nhập được bằng email và mật khẩu.
+        </p>
+      )}
       <PanelBody className={formGrid}>
-        <Field label="Mật khẩu hiện tại">
-          <Input type="password" autoComplete="current-password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} />
-        </Field>
+        {hasPassword && (
+          <Field label="Mật khẩu hiện tại">
+            <Input type="password" autoComplete="current-password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} />
+          </Field>
+        )}
         <Field label="Mật khẩu mới">
           <Input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
         </Field>
@@ -99,7 +117,7 @@ function PasswordPanel() {
         </Field>
         <Field label=" ">
           <Button onClick={submit} disabled={pending}>
-            {pending ? "Đang đổi…" : "Đổi mật khẩu"}
+            {pending ? "Đang lưu…" : hasPassword ? "Đổi mật khẩu" : "Đặt mật khẩu"}
           </Button>
         </Field>
       </PanelBody>

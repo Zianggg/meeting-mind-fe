@@ -261,6 +261,7 @@ function useWorkspaceState(initialRole: UiRole) {
                   assigneeId: review.assigneeId,
                   deadline: review.deadline,
                   priority: review.priority,
+                  approverId: review.approverId,
                 })
               : live.rejectReview(id),
           () => reloadMeeting(review.meetingId)
@@ -268,8 +269,8 @@ function useWorkspaceState(initialRole: UiRole) {
       },
       patchReview(id: string, patch: Partial<ReviewItem>) {
         setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
-        const { title, assigneeId, deadline, priority } = patch
-        remote(() => live.editReview(id, { title, assigneeId, deadline, priority }), () => {})
+        const { title, assigneeId, deadline, priority, approverId } = patch
+        remote(() => live.editReview(id, { title, assigneeId, deadline, priority, approverId }), () => {})
       },
 
       /* ---------- Cuộc họp ---------- */
