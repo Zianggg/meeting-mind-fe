@@ -357,10 +357,10 @@ function useWorkspaceState(initialRole: UiRole) {
        * Gắn tên cho một nhãn người nói. Không âm thầm đổi người được giao trong task
        * đã duyệt: backend đánh dấu task trích đoạn của nhãn đó là cần rà soát (§6.5).
        */
-      assignSpeaker(meetingId: string, label: string, userId: string | null) {
+      assignSpeaker(meetingId: string, label: string, userId: string | null, guestName?: string) {
         const raw = data.transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label
         remote(
-          () => live.assignSpeaker(meetingId, raw, userId, data.records[meetingId]?.selectedId ?? undefined),
+          () => live.assignSpeaker(meetingId, raw, userId, data.records[meetingId]?.selectedId ?? undefined, guestName),
           () => reloadMeeting(meetingId)
         )
       },

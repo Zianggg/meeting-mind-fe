@@ -179,8 +179,8 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
             ))}
           </NativeSelect>
           <p className="mt-1 text-xs text-muted-foreground">
-            Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó và PM xem. Transcript của thư ký thì mọi người
-            tham dự xem được ngay.
+            Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó xem (PM xem khi được gửi duyệt). Transcript của
+            thư ký thì mọi người tham dự xem được ngay sau khi PM duyệt.
           </p>
         </FormField>
       )}

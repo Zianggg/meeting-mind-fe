@@ -297,11 +297,22 @@ export function toMeeting(m: ApiMeeting): Meeting {
  */
 const SELF_LABELS = new Set(["You", "Bạn"])
 
-export function toTranscript(segments: ApiSegment[], meeting: Meeting): TranscriptSegment[] {
+export function toTranscript(
+  segments: ApiSegment[],
+  meeting: Meeting,
+  aliases: { speakerLabel: string; displayName: string; userId: string | null }[] = []
+): TranscriptSegment[] {
+  // Tên tự nhập cho người ngoài dự án (nhãn không gắn tài khoản nào).
+  const guestName = new Map(
+    aliases.filter((a) => !a.userId && a.displayName && a.displayName !== a.speakerLabel).map((a) => [a.speakerLabel, a.displayName])
+  )
   return [...segments]
     .sort((a, b) => a.sequence - b.sequence)
     .map((s) => ({
-      speaker: toUiUser(s.speakerUserId) ?? (SELF_LABELS.has(s.speakerLabel) ? meeting.createdById : s.speakerLabel),
+      speaker:
+        toUiUser(s.speakerUserId) ??
+        guestName.get(s.speakerLabel) ??
+        (SELF_LABELS.has(s.speakerLabel) ? meeting.createdById : s.speakerLabel),
       // Tên gợi ý theo giọng giữ trạng thái "suggested" cho tới khi có người xác nhận.
       identityStatus: s.identityStatus === "suggested" ? "suggested" : s.speakerUserId ? "confirmed" : s.identityStatus,
       identityScore: s.identityScore ?? undefined,

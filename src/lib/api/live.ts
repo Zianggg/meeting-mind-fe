@@ -359,6 +359,8 @@ export const answerClarification = (id: string, answer: string) =>
 /** Một bản ghi của cuộc họp mình xem được: mỗi người ghi âm có transcript và biên bản riêng. */
 export type MeetingRecordInfo = {
   id: string
+  /** stt (tệp ghi âm) | live_caption (phụ đề trực tiếp, không có âm thanh)… */
+  source: string
   recordedById: string | null
   recordedByName: string
   createdAt: string | null
@@ -396,6 +398,7 @@ type ApiMeetingContent = {
   records: (Omit<MeetingRecordInfo, "recordedByName"> & { recordedByName?: string })[]
   selectedId: string | null
   transcript: ApiSegment[]
+  aliases?: { speakerLabel: string; displayName: string; userId: string | null }[]
   minutes: ApiMinutesVersion | null
   reviewItems: ApiReviewItem[]
   can: RecordPermissions
@@ -413,7 +416,7 @@ export async function loadMeetingDetail(meeting: Meeting, recordId?: string | nu
     api<{ agenda: ApiAgendaItem[]; participants: ApiParticipant[] }>(`/workflow/meetings/${meetingId}/info`),
     api<ApiNote[]>(`/workflow/meetings/${meetingId}/notes`),
   ])
-  const transcript = toTranscript(content.transcript, meeting)
+  const transcript = toTranscript(content.transcript, meeting, content.aliases ?? [])
   return {
     transcript,
     reviews: toReviews(content.reviewItems, meeting, transcript),
@@ -687,6 +690,7 @@ export type NotificationKind =
   | "minutes_rejected"
   | "clarification_requested"
   | "clarification_answered"
+  | "voice_pending"
 
 export type AppNotification = {
   id: string
@@ -775,11 +779,22 @@ export const addNote = (meetingId: string, note: { body: string; type: NoteType;
 
 export const toggleNoteInMinutes = (noteId: string) => api(`/workflow/notes/${noteId}/toggle-minutes`, { method: "POST" })
 
-export const assignSpeaker = (meetingId: string, speakerLabel: string, userId: string | null, transcriptVersionId?: string) =>
+/** Gắn nhãn người nói với thành viên, hoặc đặt tên tự nhập (`guestName`) cho người ngoài dự án. */
+export const assignSpeaker = (
+  meetingId: string,
+  speakerLabel: string,
+  userId: string | null,
+  transcriptVersionId?: string,
+  guestName?: string
+) =>
   api(`/workflow/meetings/${meetingId}/speakers`, {
     method: "POST",
-    body: { speakerLabel, userId: toApiUser(userId), transcriptVersionId },
+    body: { speakerLabel, userId: toApiUser(userId), transcriptVersionId, guestName },
   })
+
+/** Âm thanh của một bản ghi để nghe lại (tải cả tệp vì thẻ audio không gửi được token). */
+export const recordAudio = (meetingId: string, recordId: string) =>
+  apiBlob(`/workflow/meetings/${meetingId}/audio`, { query: { record: recordId } })
 
 /** Chạy lại AI trên một bản ghi, dùng tên người nói đã gán. */
 export const reanalyze = (meetingId: string, transcriptVersionId?: string) =>

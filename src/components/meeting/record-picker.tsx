@@ -56,7 +56,7 @@ export function RecordPicker({ meeting }: { meeting: Meeting }) {
               )
             )}
             {r.designated && (
-              <Badge variant="info" dot={false} title="Người được chỉ định ghi âm: ai tham dự cũng xem được transcript">
+              <Badge variant="info" dot={false} title="Người được chỉ định ghi âm: ai tham dự cũng xem được transcript sau khi PM duyệt">
                 Thư ký
               </Badge>
             )}

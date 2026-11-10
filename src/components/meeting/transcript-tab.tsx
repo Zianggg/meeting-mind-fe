@@ -6,7 +6,8 @@ import { toast } from "sonner"
 import { cn } from "cn"
 
 import { RecordActions, canRecord } from "@/components/meeting/record-actions"
-import { RecordPicker } from "@/components/meeting/record-picker"
+import { AudioBar, secondsOf, useRecordAudio } from "@/components/meeting/audio-player"
+import { RecordPicker, useSelectedRecord } from "@/components/meeting/record-picker"
 import { useUi } from "@/components/providers/ui-store"
 import { ProcessingChecklist, stageOf } from "@/components/meeting/processing-progress"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -107,17 +108,23 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
   const { access, records, transcripts, tasks, assignSpeaker, reanalyze } = useWorkspace()
   const segments = useMemo(() => transcripts[meeting.id] ?? [], [transcripts, meeting.id])
   const [query, setQuery] = useState("")
+  // Người nói đang được đặt tên tự nhập (người ngoài dự án).
+  const [naming, setNaming] = useState<string | null>(null)
+  const [guestName, setGuestName] = useState("")
   const rec = records[meeting.id]
   const canEdit = !!rec?.can.editTranscript
+  const record = useSelectedRecord(meeting.id)
+  // Phụ đề trực tiếp (extension) không có tệp âm thanh để nghe lại.
+  const player = useRecordAudio(meeting.id, record && record.source !== "live_caption" ? record.id : null)
 
-  // Bản ghi của người khác chưa duyệt thì không xem được (chỉ người ghi và PM).
+  // Bản ghi của người khác chưa duyệt thì không xem được.
   if (rec && !rec.list.length) {
     return (
       <Panel>
         <EmptyState
           icon={Mic}
           title="Chưa có transcript bạn xem được"
-          description="Mỗi người ghi âm có transcript riêng, chỉ người ghi và PM xem được cho tới khi biên bản được duyệt. Transcript của thư ký cuộc họp thì ai tham dự cũng xem được."
+          description="Bản ghi của mỗi người chỉ người đó xem; PM xem khi đã được gửi duyệt. Sau khi PM duyệt, mọi người tham dự xem được transcript đã duyệt và transcript của thư ký."
         >
           {canRecord(meeting, access) && <RecordActions meeting={meeting} />}
         </EmptyState>
@@ -131,6 +138,19 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
   }
 
   const speakers = [...new Set(segments.map((s) => s.speaker))]
+  // Câu đang phát (theo mốc bắt đầu) để tô sáng khi nghe lại.
+  const playingIndex =
+    player.state === "ready" ? segments.reduce((found, s, i) => (secondsOf(s.at) <= player.time ? i : found), -1) : -1
+  // Tên tự nhập cho người ngoài dự án: không phải thành viên, khác nhãn máy đặt.
+  const isGuestName = (speaker: string) => !isPerson(speaker) && segments.some((s) => s.speaker === speaker && s.rawLabel && s.rawLabel !== speaker)
+  const saveGuest = (speaker: string) => {
+    const name = guestName.trim()
+    if (!name) return toast.error("Nhập tên người nói")
+    assignSpeaker(meeting.id, speaker, null, name)
+    toast.success(`Đã đặt tên ${speaker} là ${name}`)
+    setNaming(null)
+    setGuestName("")
+  }
   // Tên gợi ý theo giọng (chưa ai xác nhận) kèm độ giống của người nói đó.
   const suggestion = (speaker: string) => {
     const seg = segments.find((s) => s.speaker === speaker && s.identityStatus === "suggested")
@@ -144,6 +164,7 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
       <RecordPicker meeting={meeting} />
       <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <Panel>
+          {record && record.source !== "live_caption" && <AudioBar player={player} />}
           <div className="border-b px-4.5 py-2.5">
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm trong transcript…" aria-label="Tìm trong transcript" />
           </div>
@@ -154,7 +175,8 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                   key={`${s.at}-${i}`}
                   className={cn(
                     "grid gap-1 border-t px-4.5 py-3.25 first:border-t-0 sm:grid-cols-[110px_1fr] sm:gap-3",
-                    s.tag === "task" && "bg-primary-soft"
+                    s.tag === "task" && "bg-primary-soft",
+                    i === playingIndex && "bg-ai-soft/60"
                   )}
                 >
                   <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
@@ -166,7 +188,18 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                         </span>
                       )}
                     </span>
-                    <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
+                    {record && record.source !== "live_caption" ? (
+                      <button
+                        type="button"
+                        onClick={() => void player.seek(secondsOf(s.at))}
+                        title="Nghe từ câu này"
+                        className="w-fit font-mono text-xs font-medium text-primary-text hover:underline"
+                      >
+                        {s.at}
+                      </button>
+                    ) : (
+                      <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
+                    )}
                     {multilingual && s.language && (
                       <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(s.language)}>
                         {s.language}
@@ -200,14 +233,48 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                 )}
                 <div className="min-w-0 flex-1 font-semibold">
                   {isPerson(sp) ? people[sp].name : sp}
-                  {!isPerson(sp) && canEdit && (
+                  {isGuestName(sp) && (
+                    <Badge className="ml-1.5" dot={false}>
+                      Ngoài dự án
+                    </Badge>
+                  )}
+                  {!isPerson(sp) && canEdit && naming === sp && (
+                    <form
+                      className="mt-1 flex gap-1.5"
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        saveGuest(sp)
+                      }}
+                    >
+                      <Input
+                        autoFocus
+                        value={guestName}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        placeholder="Tên người nói"
+                        aria-label="Tên người ngoài dự án"
+                        className="h-8"
+                      />
+                      <Button type="submit" size="sm">
+                        Lưu
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setNaming(null)}>
+                        Hủy
+                      </Button>
+                    </form>
+                  )}
+                  {!isPerson(sp) && canEdit && naming !== sp && (
                     <NativeSelect
                       className="mt-1 w-full"
-                      defaultValue=""
+                      value=""
                       aria-label={`Gắn ${sp}`}
                       onChange={(e) => {
                         const value = e.target.value
                         if (!value) return
+                        if (value === "guest") {
+                          setGuestName(isGuestName(sp) ? sp : "")
+                          setNaming(sp)
+                          return
+                        }
                         if (value === "keep") {
                           toast("Giữ “Chưa xác định”")
                           return
@@ -227,6 +294,7 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                           {people[p.userId]?.name ?? p.userId}
                         </option>
                       ))}
+                      <option value="guest">Nhập tên người ngoài dự án…</option>
                       <option value="keep">Giữ “Chưa xác định”</option>
                     </NativeSelect>
                   )}

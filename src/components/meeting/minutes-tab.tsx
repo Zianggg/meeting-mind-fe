@@ -61,7 +61,7 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
             description={
               !rec || own
                 ? undefined
-                : "Biên bản nháp chỉ người ghi âm và PM xem được. Bạn sẽ thấy biên bản khi PM duyệt."
+                : "Biên bản nháp chỉ người ghi âm xem; PM xem khi được gửi duyệt. Bạn sẽ thấy biên bản khi PM duyệt."
             }
           />
         </Panel>

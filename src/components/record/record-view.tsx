@@ -103,6 +103,20 @@ export function RecordView() {
   const speakers = useSpeakers(rec.session?.meetingId ?? "")
   const [renaming, setRenaming] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState("")
+  // Câu đang được gắn tên tự nhập (người ngoài dự án) và tên đang gõ.
+  const [guestLine, setGuestLine] = useState<number | null>(null)
+  const [guestDraft, setGuestDraft] = useState("")
+  const saveGuestLine = (index: number) => {
+    const name = guestDraft.trim()
+    if (!name) return setGuestLine(null)
+    // Cùng tên đã có thì gắn vào người đó, không tạo trùng.
+    const existing = rec.guests.find((g) => g.name.toLowerCase() === name.toLowerCase())
+    const key = existing?.key ?? rec.addGuest()
+    if (!existing) rec.renameGuest(key, name)
+    rec.setLineSpeaker(index, key)
+    setGuestLine(null)
+    setGuestDraft("")
+  }
   const saveName = () => {
     if (renaming) rec.renameGuest(renaming, nameDraft)
     setRenaming(null)
@@ -357,9 +371,39 @@ export function RecordView() {
                         <DropdownMenuItem onSelect={() => rec.setLineSpeaker(i, rec.addGuest())}>
                           <Plus /> Người nói mới
                         </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onSelect={() => {
+                            setGuestDraft("")
+                            // Đợi menu đóng (trả focus về nút) rồi mới hiện ô nhập.
+                            setTimeout(() => setGuestLine(l.id), 60)
+                          }}
+                        >
+                          <Pencil /> Nhập tên người ngoài dự án…
+                        </DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
-                    <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
+                    {guestLine === l.id ? (
+                      <form
+                        className="flex min-w-0 flex-1 items-center gap-1.5"
+                        onSubmit={(e) => {
+                          e.preventDefault()
+                          saveGuestLine(i)
+                        }}
+                      >
+                        <Input
+                          autoFocus
+                          value={guestDraft}
+                          onChange={(e) => setGuestDraft(e.target.value)}
+                          onBlur={() => saveGuestLine(i)}
+                          placeholder="Tên người nói (khách mời…)"
+                          aria-label="Tên người ngoài dự án"
+                          className="h-7 max-w-56 text-[13px]"
+                        />
+                        <span className="truncate text-muted-foreground">{l.text}</span>
+                      </form>
+                    ) : (
+                      <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
+                    )}
                     <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}

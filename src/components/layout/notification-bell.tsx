@@ -12,6 +12,7 @@ import {
   ListTodo,
   MessageCircleQuestion,
   MessageCircleReply,
+  Mic,
   Users,
 } from "lucide-react"
 import { cn } from "cn"
@@ -104,6 +105,11 @@ const kindMeta: Record<NotificationKind, { icon: typeof Bell; tone: string; text
       </>
     ),
   },
+  voice_pending: {
+    icon: Mic,
+    tone: "bg-ai-soft text-ai",
+    text: (n) => <>{actor(n)} vừa đăng ký mẫu giọng, chờ bạn nghe và xác nhận</>,
+  },
   clarification_answered: {
     icon: MessageCircleReply,
     tone: "bg-ok-soft text-ok",
@@ -187,6 +193,7 @@ export function NotificationBell() {
   const go = (n: AppNotification) => {
     setOpen(false)
     if (n.kind === "clarification_requested") return router.push("/work/clarifications")
+    if (n.kind === "voice_pending") return router.push("/settings/voice-samples")
     if (n.kind === "clarification_answered") return router.push("/work/review")
     if (n.taskId) return openTask(n.taskId)
     if (n.meetingId) return router.push(`/meetings/${n.meetingId}${n.kind.startsWith("minutes_") ? "?tab=minutes" : ""}`)

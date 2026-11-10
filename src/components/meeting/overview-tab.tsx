@@ -97,7 +97,7 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
                 ))}
               </NativeSelect>
               <span className="text-xs text-muted-foreground">
-                Transcript của thư ký mọi người tham dự xem được; bản ghi của người khác chỉ người ghi và PM xem.
+                Transcript của thư ký mọi người tham dự xem được sau khi PM duyệt; bản ghi của mỗi người chỉ người đó xem.
               </span>
             </div>
           )}

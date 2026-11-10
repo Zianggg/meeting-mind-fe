@@ -13,6 +13,7 @@ import { PersonAvatar } from "@/components/shared/person"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { PasswordInput } from "@/components/ui/password-input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { ME, getPerson } from "@/lib/data/people"
@@ -183,14 +184,14 @@ function PasswordPanel() {
       <PanelBody className={formGrid}>
         {hasPassword && (
           <Field label="Mật khẩu hiện tại">
-            <Input type="password" autoComplete="current-password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} />
+            <PasswordInput autoComplete="current-password" value={oldPass} onChange={(e) => setOldPass(e.target.value)} />
           </Field>
         )}
         <Field label="Mật khẩu mới">
-          <Input type="password" autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={newPass} onChange={(e) => setNewPass(e.target.value)} />
         </Field>
         <Field label="Nhập lại mật khẩu mới">
-          <Input type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+          <PasswordInput autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
         <Field label=" ">
           <Button onClick={submit} disabled={pending}>
