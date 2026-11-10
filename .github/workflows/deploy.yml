@@ -1,0 +1,38 @@
+# Push lên nhánh triển khai → máy chủ tự cập nhật giao diện web.
+#
+# Chạy trên self-hosted runner đặt ngay trên máy chủ (nhãn iuclub, meetingmind-fe).
+# Repo private: máy chủ không có quyền đọc repo, nên runner checkout bằng token
+# của workflow rồi máy chủ lấy commit từ bản checkout đó vào thư mục triển khai.
+name: Triển khai giao diện
+
+on:
+  push:
+    branches: [feat/noi-api-backend]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-frontend
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, iuclub, meetingmind-fe]
+    timeout-minutes: 30
+    env:
+      # Thư mục pm2 đang chạy giao diện trên máy chủ.
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Đưa mã nguồn trên máy chủ về đúng commit
+        run: |
+          dir="${DEPLOY_DIR:-$HOME/meeting-mind-fe}"
+          git -C "$dir" fetch "$GITHUB_WORKSPACE" HEAD
+          git -C "$dir" checkout -B "$GITHUB_REF_NAME" FETCH_HEAD
+          git -C "$dir" reset --hard FETCH_HEAD
+          git -C "$dir" log --oneline -1
+
+      - name: Build và khởi động lại
+        run: bash "${DEPLOY_DIR:-$HOME/meeting-mind-fe}/scripts/deploy.sh"
