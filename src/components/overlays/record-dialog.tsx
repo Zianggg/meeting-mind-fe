@@ -15,6 +15,15 @@ import { getProject } from "@/lib/data/projects"
 
 const TEST_SECONDS = 3
 
+/**
+ * Trình duyệt chỉ cho dùng micro trên trang an toàn (HTTPS hoặc localhost): mở
+ * bằng http://<IP> thì navigator.mediaDevices không tồn tại.
+ */
+const NO_MIC_HTTP =
+  "Trình duyệt chỉ cho ghi âm trên trang HTTPS. Mở MeetingMind qua địa chỉ https:// (tên miền), hoặc dùng \"Tải tệp ghi âm\"."
+
+export const micAvailable = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia
+
 /** Mức âm thật của micro, vẽ thành cột chạy từ phải sang trái. */
 function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; bars?: number }) {
   const [levels, setLevels] = useState<number[]>(() => Array(bars).fill(0))
@@ -56,9 +65,11 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
   const [test, setTest] = useState<"idle" | "recording" | "ready">("idle")
   const [testUrl, setTestUrl] = useState<string | null>(null)
   const playerRef = useRef<HTMLAudioElement | null>(null)
+  const supported = micAvailable()
 
   // Mở micro đang chọn để hiện mức âm và thu thử; đóng hộp thoại hoặc đổi micro thì tắt.
   useEffect(() => {
+    if (!micAvailable()) return
     let opened: MediaStream | null = null
     let cancelled = false
     navigator.mediaDevices
@@ -123,7 +134,7 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant="destructive" onClick={start} disabled={!!micError || recording.active}>
+          <Button variant="destructive" onClick={start} disabled={!supported || !!micError || recording.active}>
             ● Bắt đầu ghi âm
           </Button>
         </>
@@ -150,7 +161,9 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
         </NativeSelect>
       </FormField>
 
-      {micError ? (
+      {!supported ? (
+        <p className="rounded-[14px] bg-bad-soft px-3.5 py-3 text-[13px] text-bad">{NO_MIC_HTTP}</p>
+      ) : micError ? (
         <p className="rounded-[14px] bg-bad-soft px-3.5 py-3 text-[13px] text-bad">
           Không mở được micro: {micError}. Kiểm tra trình duyệt đã được cho phép dùng micro (biểu tượng ổ khoá cạnh thanh địa chỉ).
         </p>

@@ -111,6 +111,7 @@ function useRecordingState() {
       /** Bắt đầu ghi cho một cuộc họp; deviceId rỗng là micro mặc định. */
       async start(meeting: Meeting, deviceId: string) {
         if (phase !== "idle") return toast.error("Đang có một bản ghi chưa xong")
+        if (!navigator.mediaDevices?.getUserMedia) return toast.error("Trình duyệt chỉ cho ghi âm trên trang HTTPS")
         let stream: MediaStream
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true })
