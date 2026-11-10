@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet"
+import { TODAY } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { getProject, personalProject, projectPm } from "@/lib/data/projects"
 import { priorityMeta, taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
@@ -72,6 +73,9 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
 
   const save = () => {
     if (status === "blocked" && !reason.trim()) return toast.error("Nhập lý do bị chặn trước khi lưu")
+    // Đổi hạn thì không được chọn ngày đã qua; hạn cũ đã quá giữ nguyên được.
+    if (canPlan && deadline && deadline !== task.deadline && deadline < TODAY)
+      return toast.error("Deadline phải từ hôm nay trở đi")
     patchTask(task.id, {
       status,
       blockedReason: status === "blocked" ? reason.trim() : undefined,
@@ -164,7 +168,14 @@ function TaskDetail({ task, onClose }: { task: ActionItem; onClose: () => void }
           <dt className="text-muted-foreground">Deadline</dt>
           <dd>
             {canPlan ? (
-              <Input className="max-w-65" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Deadline" />
+              <Input
+                className="max-w-65"
+                type="date"
+                min={TODAY}
+                value={deadline}
+                onChange={(e) => setDeadline(e.target.value)}
+                aria-label="Deadline"
+              />
             ) : (
               <DueDate task={task} />
             )}

@@ -381,7 +381,14 @@ function Alerts({ selected }: { selected: string[] }) {
                         {r.title}
                         {r.reason && <Badge variant={rule.tone === "info" ? "info" : "bad"}>{r.reason}</Badge>}
                       </div>
-                      <div>{r.projectId ? <ProjectTag projectId={r.projectId} /> : <span className="text-muted-foreground">Nhiều dự án</span>}</div>
+                      <div>
+                        {/* Cảnh báo về một task: dự án của task (task cá nhân ghi "Cá nhân"); dồn deadline thì gộp nhiều dự án. */}
+                        {r.taskId || r.projectId ? (
+                          <ProjectTag projectId={r.projectId || null} />
+                        ) : (
+                          <span className="text-muted-foreground">Nhiều dự án</span>
+                        )}
+                      </div>
                       <div>
                         <PersonInline id={r.userId} />
                       </div>

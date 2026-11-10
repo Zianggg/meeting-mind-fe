@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { TODAY } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { getProject } from "@/lib/data/projects"
 import { confidenceLabel, reviewStatusMeta } from "@/lib/data/tasks"
@@ -44,11 +45,15 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
   const meta = reviewStatusMeta[review.status]
 
   const act = (status: ReviewStatus) => {
+    // AI có thể hiểu nhầm hạn thành ngày đã qua: sửa lại trước khi duyệt thành task.
+    if (status === "approved" && review.deadline && review.deadline < TODAY)
+      return toast.error("Deadline của đề xuất đã qua", { description: "Bấm Sửa để chọn hạn từ hôm nay trở đi." })
     setReviewStatus(review.id, status)
     toast(doneToast[status])
   }
 
   const saveEdit = () => {
+    if (deadline && deadline !== review.deadline && deadline < TODAY) return toast.error("Deadline phải từ hôm nay trở đi")
     const stillMissing = !assignee ? "Thiếu người thực hiện" : !deadline ? "Thiếu deadline" : undefined
     patchReview(review.id, {
       assigneeId: assignee || null,
@@ -93,7 +98,7 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
           <dt className="text-muted-foreground">Deadline</dt>
           <dd className="font-medium text-ai">
             {editing ? (
-              <Input type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Deadline" />
+              <Input type="date" min={TODAY} value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Deadline" />
             ) : review.deadline ? (
               <>
                 {longDate(review.deadline)}
