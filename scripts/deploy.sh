@@ -17,15 +17,17 @@ export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
 
-# /api đi qua API gateway (cổng 3000). Địa chỉ được ghi vào bản build nên chọn
-# ở đây: gateway chưa sẵn sàng thì tạm gọi thẳng core-service để trang không chết.
-if [ -z "${MM_API_URL:-}" ]; then
-    if curl -sf --max-time 5 http://localhost:3000/gateway/health >/dev/null; then
-        export MM_API_URL=http://localhost:3000
-    else
-        echo "Cảnh báo: API gateway chưa sẵn sàng, /api tạm chuyển thẳng tới core-service" >&2
-        export MM_API_URL=http://localhost:3010
-    fi
+# /api đi qua API gateway. Địa chỉ được ghi vào bản build nên chọn ở đây: biến
+# MM_API_URL, hoặc dòng MM_API_URL= trong .env.production.local (không nằm trong
+# git, mỗi máy chủ tự đặt khi gateway không ở cổng 3000), mặc định cổng 3000.
+# Gateway chưa sẵn sàng thì tạm gọi thẳng core-service để trang không chết.
+GATEWAY_URL=${MM_API_URL:-$(sed -n 's/^MM_API_URL=//p' .env.production.local 2>/dev/null | tail -1)}
+GATEWAY_URL=${GATEWAY_URL:-http://localhost:3000}
+if curl -sf --max-time 5 "$GATEWAY_URL/gateway/health" >/dev/null; then
+    export MM_API_URL=$GATEWAY_URL
+else
+    echo "Cảnh báo: API gateway ở $GATEWAY_URL chưa sẵn sàng, /api tạm chuyển thẳng tới core-service" >&2
+    export MM_API_URL=http://localhost:3010
 fi
 echo "/api → $MM_API_URL"
 
