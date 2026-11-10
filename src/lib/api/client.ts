@@ -73,6 +73,8 @@ function buildUrl(path: string, query?: Record<string, unknown>) {
 async function send(path: string, options: RequestOptions, session: Session | null) {
   const form = options.body instanceof FormData
   const headers: Record<string, string> = form ? {} : { "Content-Type": "application/json" }
+  // Giao diện chỉ có tiếng Việt: thông báo lỗi của server cũng lấy tiếng Việt, không theo ngôn ngữ trình duyệt.
+  headers["Accept-Language"] = "vi"
   if (session && !options.anonymous) {
     headers.Authorization = `Bearer ${session.accessToken}`
     if (session.workspaceId) headers["x-workspace-id"] = session.workspaceId

@@ -5,7 +5,7 @@
 #
 # GitHub Actions (.github/workflows/deploy.yml) gọi script này trên self-hosted
 # runner. Cổng chạy giữ theo tiến trình pm2 đang có; lần đầu thì dùng PORT
-# (mặc định 3002). /api được Next chuyển tiếp tới core-service (next.config.ts).
+# (mặc định 3002). /api được Next chuyển tiếp tới API gateway (next.config.ts).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -16,6 +16,18 @@ PORT=${PORT:-3002}
 export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
 # shellcheck disable=SC1091
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+
+# /api đi qua API gateway (cổng 3000). Địa chỉ được ghi vào bản build nên chọn
+# ở đây: gateway chưa sẵn sàng thì tạm gọi thẳng core-service để trang không chết.
+if [ -z "${MM_API_URL:-}" ]; then
+    if curl -sf --max-time 5 http://localhost:3000/gateway/health >/dev/null; then
+        export MM_API_URL=http://localhost:3000
+    else
+        echo "Cảnh báo: API gateway chưa sẵn sàng, /api tạm chuyển thẳng tới core-service" >&2
+        export MM_API_URL=http://localhost:3010
+    fi
+fi
+echo "/api → $MM_API_URL"
 
 npm ci --no-audit --no-fund
 npm run build
