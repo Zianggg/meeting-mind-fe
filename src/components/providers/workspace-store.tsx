@@ -320,6 +320,10 @@ function useWorkspaceState(initialRole: UiRole) {
         const meeting = data.meetings.find((m) => m.id === meetingId)
         if (meeting) void loadMeeting(meeting)
       },
+      /** Chạy lại bước xử lý bị lỗi của bản ghi, dùng tệp đã lưu. */
+      retryProcessing(meetingId: string) {
+        remote(() => live.retryProcessing(meetingId), () => reloadMeeting(meetingId))
+      },
       /** Chỉ định người ghi âm chính (thư ký) của cuộc họp. */
       setRecorder(meetingId: string, userId: string | null) {
         remote(() => live.setMeetingRecorder(meetingId, userId), () => reloadMeeting(meetingId))

@@ -40,7 +40,7 @@ function languageName(code: string) {
 }
 
 export function TranscriptTab({ meeting }: { meeting: Meeting }) {
-  const { access } = useWorkspace()
+  const { access, retryProcessing } = useWorkspace()
   const { openDialog } = useUi()
 
   if (meeting.phase === "scheduled" || meeting.phase === "bot_scheduled") {
@@ -62,9 +62,19 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
   if (meeting.phase === "failed") {
     return (
       <Panel>
-        <EmptyState icon={CircleAlert} title={meeting.error ?? "Xử lý bản ghi thất bại"} description="Bước lỗi được giữ lại để thử lại mà không chạy lại từ đầu.">
-          {access.canManageMeeting(meeting) && (
-            <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải lại tệp</Button>
+        <EmptyState icon={CircleAlert} title={meeting.error ?? "Xử lý bản ghi thất bại"} description="Bản ghi đã lưu: bấm Thử lại để xử lý lại mà không phải tải tệp lên.">
+          <Button
+            onClick={() => {
+              retryProcessing(meeting.id)
+              toast("Đang xử lý lại bản ghi", { description: "Transcript tự hiện khi xong." })
+            }}
+          >
+            Thử lại
+          </Button>
+          {canRecord(meeting, access) && (
+            <Button variant="soft" onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>
+              Tải tệp khác
+            </Button>
           )}
         </EmptyState>
       </Panel>

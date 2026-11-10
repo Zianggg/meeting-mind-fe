@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 import { cn } from "cn"
 
-import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { DateCell, PhaseBadge, ProjectTag } from "@/components/shared/labels"
 import { PageHeader, Toolbar } from "@/components/shared/page-header"
@@ -256,8 +255,7 @@ export function ProcessingSteps({ meeting }: { meeting: Meeting }) {
 }
 
 function ProcessingTable({ rows, onOpen }: { rows: Meeting[]; onOpen: (m: Meeting) => void }) {
-  const { access } = useWorkspace()
-  const { openDialog } = useUi()
+  const { retryProcessing } = useWorkspace()
   return (
     <Table>
       <TableHeader>
@@ -295,9 +293,10 @@ function ProcessingTable({ rows, onOpen }: { rows: Meeting[]; onOpen: (m: Meetin
               )}
             </TableCell>
             <TableCell onClick={(e) => e.stopPropagation()}>
-              {m.phase === "failed" && access.canManageMeeting(m) && (
-                <Button variant="soft" size="sm" onClick={() => openDialog({ kind: "upload", meetingId: m.id })}>
-                  Tải lại tệp
+              {/* Danh sách chỉ báo lỗi của bản ghi mình (PM: mọi bản): chạy lại bằng tệp đã lưu. */}
+              {m.phase === "failed" && (
+                <Button variant="soft" size="sm" onClick={() => retryProcessing(m.id)}>
+                  Thử lại
                 </Button>
               )}
             </TableCell>

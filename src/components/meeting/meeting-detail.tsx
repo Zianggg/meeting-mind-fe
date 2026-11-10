@@ -153,7 +153,7 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   else if (meeting.phase === "bot_scheduled" && manage)
     actions = <Button onClick={() => openDialog({ kind: "bot" })}>Cấu hình bot</Button>
   else if (meeting.phase === "failed" && manage)
-    actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải lại tệp</Button>
+    actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải tệp khác</Button>
   else if (minutesStatus === "pending_approval") actions = <Badge variant="warn">Chờ PM hoặc Admin duyệt</Badge>
   else if (meeting.minutesStatus === "approved")
     actions = (

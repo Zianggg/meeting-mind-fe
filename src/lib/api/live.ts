@@ -396,6 +396,10 @@ export type MinutesEdit = { summary: string; decisions: string[]; openIssues: st
 export const updateMinutes = (meetingId: string, versionId: string, edit: MinutesEdit) =>
   api(`/workflow/meetings/${meetingId}/minutes`, { method: "PUT", body: { versionId, ...edit } })
 
+/** Chạy lại bước xử lý bị lỗi bằng tệp đã lưu (không tải lại). */
+export const retryProcessing = (meetingId: string) =>
+  api(`/workflow/meetings/${meetingId}/retry`, { method: "POST" })
+
 /** Chỉ định người ghi âm chính (thư ký); `null` thì bỏ chỉ định. */
 export const setMeetingRecorder = (meetingId: string, userId: string | null) =>
   api(`/workflow/meetings/${meetingId}/recorder`, { method: "PUT", body: { userId: toApiUser(userId) } })
