@@ -7,7 +7,9 @@ import { createContext, use, useMemo, useState } from "react"
 export type DialogState =
   | { kind: "new-meeting" }
   | { kind: "upload"; meetingId?: string }
-  | { kind: "record"; meetingId: string }
+  /** Không có meetingId: ghi âm nhanh, tạo cuộc họp mới rồi ghi. */
+  | { kind: "record"; meetingId?: string }
+  | { kind: "project-member"; projectId: string }
   | { kind: "bot" }
   | { kind: "new-project" }
   | { kind: "invite" }

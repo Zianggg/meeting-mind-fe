@@ -3,6 +3,7 @@
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
 import { RecordingBar } from "@/components/layout/recording-bar"
+import { FinishingDialog } from "@/components/record/finishing-dialog"
 import { OverlayHost } from "@/components/overlays/overlay-host"
 import { RecordingProvider } from "@/components/providers/recording-store"
 import { UiProvider } from "@/components/providers/ui-store"
@@ -27,6 +28,7 @@ export function AppShell({ initialRole, children }: { initialRole: UiRole; child
           </SidebarProvider>
           <OverlayHost />
           <RecordingBar />
+          <FinishingDialog />
         </UiProvider>
       </RecordingProvider>
     </WorkspaceProvider>

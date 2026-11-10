@@ -30,6 +30,8 @@ export type SessionNote = { type: NoteType; body: string; at: string }
  */
 export type LiveLine = { text: string; at: string; speakerId: string }
 export type GuestSpeaker = { key: string; name: string }
+/** Cuộc họp vừa bấm kết thúc: hộp "Đang hoàn tất cuộc họp" theo dõi đến khi có biên bản. */
+export type Finishing = { meetingId: string; title: string; seconds: number; notes: number }
 
 export const GUEST_PREFIX = "spk-"
 const guestNo = (n: number): GuestSpeaker => ({ key: `${GUEST_PREFIX}${n}`, name: `Người nói ${n}` })
@@ -78,6 +80,7 @@ function useRecordingState() {
   const [lines, setLines] = useState<LiveLine[]>([])
   const [interim, setInterim] = useState("")
   const [guests, setGuests] = useState<GuestSpeaker[]>([guestNo(1)])
+  const [finishing, setFinishing] = useState<Finishing | null>(null)
   const [speaker, setSpeakerState] = useState(guestNo(1).key)
   // Câu mới gắn người đang nói lúc câu đó xong, đọc trong onresult nên cần ref.
   const speakerRef = useRef(guestNo(1).key)
@@ -178,7 +181,6 @@ function useRecordingState() {
       try {
         await live.uploadRecording(file, target.meetingId)
         await reloadWorkspace()
-        toast.success("Đã tải bản ghi lên", { description: "Đang phiên âm và phân tích." })
         reset()
         router.push(`/meetings/${target.meetingId}?tab=transcript`)
       } catch (err) {
@@ -202,6 +204,9 @@ function useRecordingState() {
       interim,
       speaker,
       guests,
+      finishing,
+      /** Đóng hộp tiến trình (chạy nền); việc xử lý trên server vẫn tiếp tục. */
+      closeFinishing: () => setFinishing(null),
       /** Đã chọn cuộc họp (sẵn sàng, đang ghi hoặc chưa tải lên xong). */
       active: phase !== "idle",
       /** Đang thu hoặc có bản ghi chưa tải lên: không được đổi cuộc họp. */
@@ -307,6 +312,7 @@ function useRecordingState() {
       stop() {
         const recorder = recorderRef.current
         if (!recorder || !session || recorder.state === "inactive") return
+        setFinishing({ meetingId: session.meetingId, title: session.title, seconds: elapsedSeconds(), notes: notes.length })
         recorder.onstop = () => {
           releaseMic()
           const type = recorder.mimeType || "audio/webm"
@@ -345,10 +351,11 @@ function useRecordingState() {
           recorder.onstop = null
           recorder.stop()
         }
+        setFinishing(null)
         reset()
       },
     }),
-    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, guests, upload, reset, addNotes]
+    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, guests, finishing, upload, reset, addNotes]
   )
 }
 

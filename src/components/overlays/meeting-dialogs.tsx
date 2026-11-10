@@ -29,16 +29,20 @@ type Close = () => void
  * chỉ biết vai trò dự án của chính mình nên không lọc theo thành viên dự án;
  * backend kiểm tra lại người được mời có thuộc workspace không.
  */
-function useInvitable() {
-  return [ME, ...workspaceMembers.filter((m) => m.status === "active" && m.userId !== ME).map((m) => m.userId)]
+/** Cuộc họp của dự án chỉ mời thành viên dự án; ngoài dự án thì mời cả workspace. */
+function useInvitable(projectId: string) {
+  const pool = projectId
+    ? (getProject(projectId)?.members.map((m) => m.userId) ?? [])
+    : workspaceMembers.filter((m) => m.status === "active").map((m) => m.userId)
+  return [ME, ...pool.filter((id) => id !== ME)]
 }
 
-function useCreatableProjects() {
+export function useCreatableProjects() {
   const { access } = useWorkspace()
   return projects.filter((p) => p.status === "active" && ["PM", "MEMBER"].includes(access.projectRole(p.id) ?? (access.isAdmin ? "PM" : "")))
 }
 
-function ProjectOptions() {
+export function ProjectOptions() {
   const list = useCreatableProjects()
   return (
     <>
@@ -65,8 +69,11 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   const [when, setWhen] = useState(() => `${TODAY}T${nowTime()}`)
   const [mode, setMode] = useState<SourceType>("in_person")
   const [link, setLink] = useState("")
-  const invitable = useInvitable()
-  const [people, setPeople] = useState<string[]>([ME])
+  const invitable = useInvitable(projectId)
+  const [picked, setPicked] = useState<string[]>([ME])
+  // Đổi dự án thì người không thuộc dự án mới tự bị bỏ khỏi danh sách mời.
+  const people = picked.filter((id) => invitable.includes(id))
+  const setPeople = setPicked
 
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")

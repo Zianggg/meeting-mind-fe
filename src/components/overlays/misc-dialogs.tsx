@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Ban, Folder, Share2, Users, X } from "lucide-react"
+import { Ban, Folder, Share2, UserPlus, Users, X } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
@@ -11,8 +11,12 @@ import { DateTile } from "@/components/shared/labels"
 import { PersonAvatar } from "@/components/shared/person"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
 import * as live from "@/lib/api/live"
-import { getProject } from "@/lib/data/projects"
+import { getPerson } from "@/lib/data/people"
+import { disciplineLabel, getProject } from "@/lib/data/projects"
+import type { Discipline, ProjectRole } from "@/lib/data/types"
+import { workspaceMembers } from "@/lib/data/workspace"
 
 type Close = () => void
 
@@ -288,6 +292,86 @@ export function IgnoreRiskDialog({ riskKey, title, onClose }: { riskKey: string;
         toast("Đã bỏ qua cảnh báo · đã ghi lý do")
       }}
     />
+  )
+}
+
+/* ---------- Thêm thành viên dự án (PM thêm Member/Viewer, Owner/Admin thêm cả PM) ---------- */
+
+export function AddProjectMemberDialog({ projectId, onClose }: { projectId: string; onClose: Close }) {
+  const { access, reloadWorkspace } = useWorkspace()
+  const project = getProject(projectId)
+  const inProject = new Set(project?.members.map((m) => m.userId))
+  const candidates = workspaceMembers.filter((m) => m.status === "active" && !inProject.has(m.userId)).map((m) => m.userId)
+  const [userId, setUserId] = useState(candidates[0] ?? "")
+  const [role, setRole] = useState<ProjectRole>("MEMBER")
+  const [discipline, setDiscipline] = useState<Discipline | "">("")
+  const [pending, setPending] = useState(false)
+
+  const submit = () => {
+    if (!userId) return toast.error("Chọn người cần thêm")
+    setPending(true)
+    live
+      .addProjectMember(projectId, userId, role, discipline || null)
+      .then(async () => {
+        await reloadWorkspace()
+        toast.success(`Đã thêm ${getPerson(userId).fullName} vào dự án`)
+        onClose()
+      })
+      .catch((err) => toast.error("Chưa thêm được", { description: err instanceof Error ? err.message : String(err) }))
+      .finally(() => setPending(false))
+  }
+
+  return (
+    <Modal
+      onOpenChange={onClose}
+      icon={UserPlus}
+      title="Thêm thành viên dự án"
+      description={project?.name}
+      footer={
+        <>
+          {cancel(onClose)}
+          <Button disabled={pending || !candidates.length} onClick={submit}>
+            {pending ? "Đang thêm…" : "Thêm vào dự án"}
+          </Button>
+        </>
+      }
+    >
+      {candidates.length === 0 ? (
+        <p className="rounded-[14px] bg-muted px-3.5 py-3 text-[13px] text-muted-foreground">
+          Mọi thành viên workspace đã ở trong dự án. Mời thêm người vào workspace ở Cài đặt › Thành viên.
+        </p>
+      ) : (
+        <>
+          <FormField label="Thành viên">
+            <NativeSelect className="w-full" value={userId} onChange={(e) => setUserId(e.target.value)}>
+              {candidates.map((id) => (
+                <option key={id} value={id}>
+                  {getPerson(id).fullName}
+                  {getPerson(id).email ? ` · ${getPerson(id).email}` : ""}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+          <FormField label="Quyền trong dự án">
+            <NativeSelect className="w-full" value={role} onChange={(e) => setRole(e.target.value as ProjectRole)}>
+              {access.isAdmin && <option value="PM">PM · quản lý dự án, duyệt biên bản</option>}
+              <option value="MEMBER">Member · tạo cuộc họp, làm task</option>
+              <option value="VIEWER">Viewer · chỉ xem</option>
+            </NativeSelect>
+          </FormField>
+          <FormField label="Vai trò chuyên môn">
+            <NativeSelect className="w-full" value={discipline} onChange={(e) => setDiscipline(e.target.value as Discipline | "")}>
+              <option value="">Không chọn</option>
+              {(Object.keys(disciplineLabel) as Discipline[]).map((d) => (
+                <option key={d} value={d}>
+                  {disciplineLabel[d]}
+                </option>
+              ))}
+            </NativeSelect>
+          </FormField>
+        </>
+      )}
+    </Modal>
   )
 }
 

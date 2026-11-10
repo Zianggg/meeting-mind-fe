@@ -6,13 +6,19 @@ import { Mic, Play, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
+import { ProjectOptions } from "@/components/overlays/meeting-dialogs"
 import { FormField, InfoCard, Modal } from "@/components/overlays/modal"
 import { useRecording } from "@/components/providers/recording-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { DateTile } from "@/components/shared/labels"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
+import * as live from "@/lib/api/live"
+import { TODAY } from "@/lib/data/meetings"
+import { ME } from "@/lib/data/people"
 import { getProject } from "@/lib/data/projects"
+import { nowTime } from "@/lib/format"
 
 const TEST_SECONDS = 3
 
@@ -55,11 +61,19 @@ export function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; ba
   )
 }
 
-/** Bắt đầu ghi âm cho cuộc họp đang mở: chọn micro, nghe thử, rồi vào màn ghi âm. */
-export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClose: () => void }) {
+/**
+ * Bắt đầu ghi âm: chọn micro, nghe thử, rồi vào màn ghi âm. Có `meetingId` thì
+ * ghi cho cuộc họp đang mở; không có thì là ghi âm nhanh — tạo cuộc họp trực
+ * tiếp mới (đặt tên, chọn dự án) rồi ghi ngay.
+ */
+export function RecordDialog({ meetingId, onClose }: { meetingId?: string; onClose: () => void }) {
   const router = useRouter()
-  const meeting = useWorkspace().meetings.find((m) => m.id === meetingId)
+  const { meetings, reloadWorkspace } = useWorkspace()
+  const meeting = meetingId ? meetings.find((m) => m.id === meetingId) : undefined
   const recording = useRecording()
+  const [quickTitle, setQuickTitle] = useState(() => `Ghi âm nhanh ${nowTime()}`)
+  const [quickProject, setQuickProject] = useState("")
+  const [creating, setCreating] = useState(false)
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [deviceId, setDeviceId] = useState("")
   const [stream, setStream] = useState<MediaStream | null>(null)
@@ -95,8 +109,8 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
 
   useEffect(() => () => void (testUrl && URL.revokeObjectURL(testUrl)), [testUrl])
 
-  if (!meeting) return null
-  const project = getProject(meeting.projectId)
+  if (meetingId && !meeting) return null
+  const project = meeting ? getProject(meeting.projectId) : undefined
 
   const recordTest = () => {
     if (!stream) return
@@ -119,10 +133,30 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
     playerRef.current.play().catch(() => toast.error("Không phát được bản thu thử"))
   }
 
-  const start = () => {
+  const start = async () => {
     playerRef.current?.pause()
     const label = devices.find((d) => d.deviceId === deviceId)?.label || "Micro mặc định của máy"
-    recording.prepare(meeting, deviceId, label)
+    let target = meeting
+    if (!target) {
+      if (!quickTitle.trim()) return toast.error("Đặt tên cho cuộc họp")
+      setCreating(true)
+      try {
+        const id = await live.createMeeting({
+          title: quickTitle.trim(),
+          projectId: quickProject || null,
+          when: `${TODAY}T${nowTime()}`,
+          sourceType: "in_person",
+          participantIds: [ME],
+        })
+        target = (await reloadWorkspace()).find((m) => m.id === id)
+      } catch (err) {
+        toast.error("Không tạo được cuộc họp", { description: err instanceof Error ? err.message : String(err) })
+      } finally {
+        setCreating(false)
+      }
+      if (!target) return
+    }
+    recording.prepare(target, deviceId, label)
     onClose()
     router.push("/record")
   }
@@ -132,25 +166,38 @@ export function RecordDialog({ meetingId, onClose }: { meetingId: string; onClos
       onOpenChange={onClose}
       icon={Mic}
       tone="bad"
-      title="Bắt đầu ghi âm"
+      title={meeting ? "Bắt đầu ghi âm" : "Ghi âm nhanh"}
       footer={
         <>
           <Button variant="outline" onClick={onClose}>
             Hủy
           </Button>
-          <Button variant="destructive" onClick={start} disabled={!supported || !!micError || recording.busy}>
-            Vào màn ghi âm
+          <Button variant="destructive" onClick={start} disabled={!supported || !!micError || recording.busy || creating}>
+            {creating ? "Đang tạo cuộc họp…" : "Vào màn ghi âm"}
           </Button>
         </>
       }
     >
-      <InfoCard icon={<DateTile date={meeting.date} />}>
-        <b>{meeting.title}</b>
-        <br />
-        <span className="text-muted-foreground">
-          {project?.name ?? "Cá nhân"} · {meeting.time}
-        </span>
-      </InfoCard>
+      {meeting ? (
+        <InfoCard icon={<DateTile date={meeting.date} />}>
+          <b>{meeting.title}</b>
+          <br />
+          <span className="text-muted-foreground">
+            {project?.name ?? "Cá nhân"} · {meeting.time}
+          </span>
+        </InfoCard>
+      ) : (
+        <>
+          <FormField label="Tên cuộc họp">
+            <Input value={quickTitle} onChange={(e) => setQuickTitle(e.target.value)} autoFocus />
+          </FormField>
+          <FormField label="Dự án">
+            <NativeSelect className="w-full" value={quickProject} onChange={(e) => setQuickProject(e.target.value)}>
+              <ProjectOptions />
+            </NativeSelect>
+          </FormField>
+        </>
+      )}
 
       <FormField label="Micro">
         <NativeSelect className="w-full" value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>

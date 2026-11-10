@@ -29,7 +29,7 @@ import { shortDate } from "@/lib/format"
 export function ProjectDetail({ id }: { id: string }) {
   const router = useRouter()
   const { access } = useWorkspace()
-  const { openTask } = useUi()
+  const { openTask, openDialog } = useUi()
   const { tasks, meetings, meetingById } = useViews()
   const project = getProject(id)
 
@@ -189,7 +189,13 @@ export function ProjectDetail({ id }: { id: string }) {
 
         <TabsContent value="members">
           <Panel>
-            <PanelHeader title="Thành viên dự án" />
+            <PanelHeader title="Thành viên dự án">
+              {manage && (
+                <Button size="sm" onClick={() => openDialog({ kind: "project-member", projectId: project.id })}>
+                  + Thêm thành viên
+                </Button>
+              )}
+            </PanelHeader>
             <Table>
               <TableHeader>
                 <TableRow>

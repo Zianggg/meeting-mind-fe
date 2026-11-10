@@ -3,7 +3,7 @@
 import { useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Bot, ChevronDown, Plus, Upload } from "lucide-react"
+import { Bot, ChevronDown, Mic, Plus, Upload } from "lucide-react"
 import { cn } from "cn"
 
 import { Logo } from "@/components/brand/logo"
@@ -74,7 +74,18 @@ export function AppSidebar() {
               <Plus className="size-4.5" strokeWidth={2.6} />
               Cuộc họp mới
             </button>
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
+              <button
+                type="button"
+                className={quickClass}
+                onClick={() => {
+                  closeOnMobile()
+                  openDialog({ kind: "record" })
+                }}
+              >
+                <Mic />
+                Ghi âm
+              </button>
               <button
                 type="button"
                 className={quickClass}

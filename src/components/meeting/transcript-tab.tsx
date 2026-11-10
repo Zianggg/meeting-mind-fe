@@ -1,12 +1,13 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Check, CircleAlert, Mic } from "lucide-react"
+import { Check, CircleAlert, LoaderCircle, Mic } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
 import { RecordActions, canRecord } from "@/components/meeting/record-actions"
 import { useUi } from "@/components/providers/ui-store"
+import { ProcessingChecklist, stageOf } from "@/components/meeting/processing-progress"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Panel, PanelHeader } from "@/components/shared/panel"
@@ -15,7 +16,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
-import { processingSteps } from "@/lib/data/meetings"
 import { people } from "@/lib/data/people"
 import type { Meeting } from "@/lib/data/types"
 import { relativeDay } from "@/lib/format"
@@ -71,34 +71,20 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
   }
 
   if (meeting.phase === "processing") {
-    const p = meeting.processing ?? { step: 0, pct: 10 }
     return (
-      <Panel className="flex flex-col items-start gap-3.5 p-6.5">
-        <h2 className="text-[15px] font-semibold">Đang xử lý bản ghi</h2>
-        <p className="text-[13px] text-muted-foreground">Transcript chỉ hiện khi đã xử lý xong; hệ thống không báo hoàn tất sớm.</p>
-        <div className="grid w-full gap-2.5 sm:grid-cols-3">
-          {processingSteps.map((s, i) => {
-            const pct = i < p.step ? 100 : i === p.step ? p.pct : 0
-            return (
-              <div
-                key={s}
-                className={cn(
-                  "flex flex-col gap-2 rounded-xl bg-muted p-3 text-[13px] font-semibold",
-                  i < p.step && "bg-ok-soft text-ok",
-                  i === p.step && "bg-primary-soft text-primary-text"
-                )}
-              >
-                <span>
-                  {i < p.step && "✓ "}
-                  {s}
-                </span>
-                <span className="h-1.5 overflow-hidden rounded-[3px] bg-black/5">
-                  <i className="block h-full bg-current" style={{ width: `${pct}%` }} />
-                </span>
-              </div>
-            )
-          })}
+      <Panel className="flex flex-col gap-4 p-6.5">
+        <div className="flex items-center gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary-soft text-primary-text">
+            <LoaderCircle className="size-5.5 animate-spin" />
+          </span>
+          <div>
+            <h2 className="text-[15px] font-semibold">Đang xử lý bản ghi</h2>
+            <p className="text-[13px] text-muted-foreground">
+              Transcript và biên bản tự hiện khi xử lý xong, không cần tải lại trang.
+            </p>
+          </div>
         </div>
+        <ProcessingChecklist stage={stageOf(meeting)} />
       </Panel>
     )
   }

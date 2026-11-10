@@ -5,6 +5,7 @@ import type {
   ActionItem,
   AgendaItem,
   Confidence,
+  Discipline,
   Meeting,
   MeetingPhase,
   MinutesStatus,
@@ -13,6 +14,7 @@ import type {
   ParticipantRole,
   Priority,
   Project,
+  ProjectMember,
   ProjectRole,
   ReviewItem,
   ReviewStatus,
@@ -76,6 +78,7 @@ export type ApiProject = {
   description?: string | null
   status: string
   myRole: ProjectRole | null
+  members?: { userId: string; role: ProjectRole; discipline?: Discipline | null }[]
 }
 
 export type ApiMeeting = {
@@ -202,6 +205,17 @@ const projectKey = (name: string) =>
  * vai trò backend trả về — đủ để phân quyền giao diện, backend vẫn là nơi
  * quyết định.
  */
+/** Thành viên thật của dự án; Owner/Admin không có dòng thành viên vẫn mang vai trò PM của mình. */
+function membersOf(p: ApiProject): ProjectMember[] {
+  const members: ProjectMember[] = (p.members ?? []).map((m) => ({
+    userId: toUiUser(m.userId)!,
+    role: m.role,
+    discipline: m.discipline ?? undefined,
+  }))
+  if (p.myRole && !members.some((m) => m.userId === ME)) members.unshift({ userId: ME, role: p.myRole })
+  return members
+}
+
 export function replaceProjects(list: ApiProject[]) {
   const mapped: Project[] = list.map((p, i) => ({
     id: p._id,
@@ -210,7 +224,7 @@ export function replaceProjects(list: ApiProject[]) {
     description: p.description ?? undefined,
     status: p.status === "archived" ? "archived" : "active",
     color: projectColors[i % projectColors.length],
-    members: p.myRole ? [{ userId: ME, role: p.myRole }] : [],
+    members: membersOf(p),
     minutesTemplate: "Họp tiến độ",
   }))
   projects.splice(0, projects.length, ...mapped)
@@ -252,7 +266,10 @@ export function toMeeting(m: ApiMeeting): Meeting {
         ? undefined
         : m.status === "in_progress"
           ? { step: 0, pct: 0, source: "Đang họp", label: "Đang họp" }
-          : { step: 2, pct: 0, source: "Đang phân tích", label: "Đang phân tích" },
+          : // Job mới nhất cho biết đang ở bước nào: phiên âm (kèm tách người nói) rồi mới phân tích.
+          m.latestJob?.type === "summarize"
+          ? { step: 2, pct: 0, source: "Đang phân tích", label: "Đang phân tích" }
+          : { step: 1, pct: 0, source: "Đang chuyển giọng nói", label: "Đang chuyển giọng nói" },
     serverChecked: true,
   }
 }

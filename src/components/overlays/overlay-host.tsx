@@ -5,6 +5,7 @@ import {
   BlockReasonDialog,
   IgnoreRiskDialog,
   InviteDialog,
+  AddProjectMemberDialog,
   NewProjectDialog,
   RejectMinutesDialog,
   ShareDialog,
@@ -25,6 +26,7 @@ export function OverlayHost() {
       {dialog?.kind === "bot" && <BotDialog onClose={closeDialog} />}
       {dialog?.kind === "record" && <RecordDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
       {dialog?.kind === "new-project" && <NewProjectDialog onClose={closeDialog} />}
+      {dialog?.kind === "project-member" && <AddProjectMemberDialog projectId={dialog.projectId} onClose={closeDialog} />}
       {dialog?.kind === "invite" && <InviteDialog onClose={closeDialog} />}
       {dialog?.kind === "share" && <ShareDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
       {dialog?.kind === "ignore-risk" && (

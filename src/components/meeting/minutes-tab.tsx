@@ -86,11 +86,6 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
           {status === "approved" && (
             <>
               {canApprove && (
-                <Button variant="outline" onClick={() => change("draft", "Đã mở phiên bản nháp mới từ bản đã duyệt")}>
-                  Mở bản nháp mới
-                </Button>
-              )}
-              {canApprove && (
                 <Button variant="soft" onClick={() => openDialog({ kind: "share", meetingId: meeting.id })}>
                   Chia sẻ biên bản
                 </Button>
@@ -121,7 +116,7 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
             <div className="flex flex-wrap gap-3.5 text-[12.5px] text-muted-foreground">
               <AiMark />
               <span className="font-bold text-primary-text">▍Người sửa</span>
-              <span>Biên bản đã duyệt không sửa trực tiếp — mở bản nháp mới để thay đổi.</span>
+              <span>Biên bản đã duyệt là bản chốt, không sửa nữa.</span>
             </div>
             {live ? <BackendMinutes minutes={live} /> : <p className="mt-4 text-muted-foreground">Đang tải biên bản…</p>}
             <AllowedNotes meetingId={meeting.id} />

@@ -32,6 +32,7 @@ import { setToday } from "@/lib/data/meetings"
 import type {
   ActionItem,
   AgendaItem,
+  Discipline,
   UiRole,
   Meeting,
   MinutesStatus,
@@ -39,6 +40,7 @@ import type {
   NoteType,
   Participant,
   Priority,
+  ProjectRole,
   ReviewItem,
   SourceType,
   TaskComment,
@@ -457,6 +459,13 @@ export function createProject(input: { name: string; description?: string }) {
     },
   })
 }
+
+/** Thêm thành viên workspace vào dự án (hoặc đổi vai trò nếu đã có). */
+export const addProjectMember = (projectId: string, userId: string, role: ProjectRole, discipline: Discipline | null) =>
+  api(`/workflow/projects/${projectId}/members`, {
+    method: "POST",
+    body: { userId: toApiUser(userId), role, discipline },
+  })
 
 /** Người đã có tài khoản được thêm ngay; email chưa có tài khoản thì nhận mail mời (`invited`). */
 export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>
