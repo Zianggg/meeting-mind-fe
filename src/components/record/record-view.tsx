@@ -27,6 +27,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
+import { NativeSelect } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
 import { ME, getPerson } from "@/lib/data/people"
 import type { NoteType } from "@/lib/data/types"
@@ -100,6 +101,8 @@ export function RecordView() {
   const inputRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const speechSupported = !!speechRecognitionCtor()
+  // Nhận dạng bằng máy chủ chạy được trên mọi trình duyệt.
+  const canLive = rec.liveSource === "server" || speechSupported
   const speakers = useSpeakers(rec.session?.meetingId ?? "")
   const [renaming, setRenaming] = useState<string | null>(null)
   const [nameDraft, setNameDraft] = useState("")
@@ -254,15 +257,27 @@ export function RecordView() {
       <div className="grid gap-4 lg:h-[calc(100dvh-220px)] lg:min-h-105 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <Panel className="flex min-h-0 flex-col">
           <PanelHeader title="Phiên âm trực tiếp">
+            <NativeSelect
+              className="h-8 w-40 text-xs"
+              value={rec.liveSource}
+              onChange={(e) => rec.setLiveSource(e.target.value as "server" | "browser")}
+              aria-label="Nguồn nhận dạng"
+              title="Máy chủ: chép lời từng câu bằng Whisper, chạy mọi trình duyệt. Trình duyệt: chữ hiện ngay nhưng cần Chrome/Edge và gửi âm thanh tới dịch vụ của trình duyệt."
+            >
+              <option value="server">Nhận dạng: máy chủ</option>
+              <option value="browser" disabled={!speechSupported}>
+                Nhận dạng: trình duyệt
+              </option>
+            </NativeSelect>
             <Badge variant={rec.liveTranscript ? "ok" : "default"}>{rec.liveTranscript ? "Đang bật" : "Đang tắt"}</Badge>
             <Switch
               checked={rec.liveTranscript}
               onCheckedChange={rec.setLiveTranscript}
-              disabled={!speechSupported}
+              disabled={!canLive}
               aria-label="Bật phiên âm trực tiếp"
             />
           </PanelHeader>
-          {speechSupported && rec.liveTranscript && (
+          {canLive && rec.liveTranscript && (
             <div className="flex flex-wrap items-center gap-1.5 border-b px-4.5 py-2.5">
               <span className="mr-1 text-xs font-semibold text-muted-foreground">Đang nói</span>
               <div className="contents" role="radiogroup" aria-label="Người đang nói">
@@ -323,7 +338,7 @@ export function RecordView() {
             </div>
           )}
           <div ref={scrollRef} className="flex max-h-[50vh] min-h-0 flex-1 flex-col gap-3.5 overflow-auto px-4.5 py-4 lg:max-h-none">
-            {!speechSupported ? (
+            {!canLive ? (
               <EmptyState
                 icon={AlignLeft}
                 title="Trình duyệt này chưa hỗ trợ phiên âm trực tiếp"
@@ -333,7 +348,7 @@ export function RecordView() {
               <EmptyState
                 icon={AlignLeft}
                 title="Phiên âm trực tiếp đang tắt"
-                description="Xem nhanh lời nói trong lúc họp bằng nhận dạng giọng nói của trình duyệt (gửi âm thanh tới dịch vụ của trình duyệt). Bản chính thức vẫn được phiên âm lại sau khi kết thúc."
+                description="Xem nhanh lời nói trong lúc họp: mỗi câu hiện kèm người nói ngay sau khi người đó nói xong. Bản chính thức vẫn được phiên âm lại sau khi kết thúc."
               >
                 <Button variant="soft" onClick={() => rec.setLiveTranscript(true)}>
                   Bật phiên âm trực tiếp
@@ -407,6 +422,9 @@ export function RecordView() {
                     <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}
+                {rec.pendingLines > 0 && (
+                  <p className="text-xs text-muted-foreground italic">Đang chép lời {rec.pendingLines} câu…</p>
+                )}
                 {phase === "recording" &&
                   (rec.interim ? (
                     <div className="flex items-start gap-2.5">

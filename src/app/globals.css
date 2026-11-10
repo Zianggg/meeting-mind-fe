@@ -247,3 +247,16 @@
     transition: none !important;
   }
 }
+
+/* In / lưu PDF: chỉ in nội dung (biên bản), bỏ thanh bên, thanh trên, nút. */
+@media print {
+  [data-slot="sidebar"],
+  [data-slot="sidebar-gap"],
+  [data-slot="sidebar-container"],
+  [data-print="hide"] {
+    display: none !important;
+  }
+  body {
+    background: #fff !important;
+  }
+}

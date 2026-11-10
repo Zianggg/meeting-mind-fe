@@ -42,7 +42,7 @@ const quickClass =
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { access, clarifications } = useWorkspace()
+  const { access, clarifications, tasks } = useWorkspace()
   const views = useViews()
   const { openDialog } = useUi()
   const { isMobile, setOpenMobile } = useSidebar()
@@ -54,6 +54,7 @@ export function AppSidebar() {
     // Câu hỏi đang chờ chính mình trả lời.
     clarifications: clarifications.filter((c) => c.status === "pending" && c.recipientId === ME).length,
     pendingVoices: usePendingVoices(access.canAdminWorkspace, pathname),
+    myTasks: tasks.filter((t) => t.assigneeId === ME && t.status !== "done").length,
   }
 
   const closeOnMobile = () => {

@@ -18,6 +18,15 @@ const PREROLL_SECONDS = 0.8
 /** Cosine tối thiểu để coi hai câu là cùng một người (vân giọng câu ngắn dao động hơn mẫu đăng ký). */
 export const SAME_SPEAKER = 0.55
 
+/** Phát hiện câu nói theo năng lượng: đủ cho cắt câu khi phiên âm bằng máy chủ. */
+const VAD_FRAME_SECONDS = 0.03
+/** Im lặng bấy lâu thì coi như hết câu. */
+const VAD_END_SILENCE = 0.7
+/** Câu dài hơn thì cắt bớt gửi đi (người nói liền một mạch). */
+const VAD_MAX_SECONDS = 12
+/** Ngắn hơn thì bỏ (tiếng gõ bàn, ho…). */
+const VAD_MIN_SPEECH = 0.5
+
 /** Âm thanh micro gần nhất, theo đồng hồ của AudioContext. */
 export class AudioTail {
   private readonly ctx: AudioContext
@@ -25,6 +34,14 @@ export class AudioTail {
   private readonly node: ScriptProcessorNode
   private chunks: { end: number; data: Float32Array }[] = []
   paused = false
+  /** Có thì báo mỗi câu vừa nói xong: [from, to] theo `now()`. */
+  onUtterance: ((from: number, to: number) => void) | null = null
+  /** Bắt đầu / thôi nói (để giao diện hiện "đang nói…"). */
+  onSpeech: ((active: boolean) => void) | null = null
+  private floor = 0.005
+  private loud = 0
+  private speechStart: number | null = null
+  private lastVoice = 0
 
   constructor(stream: MediaStream) {
     let ctx: AudioContext
@@ -39,9 +56,12 @@ export class AudioTail {
     this.node = ctx.createScriptProcessor(4096, 1, 1)
     this.node.onaudioprocess = (e) => {
       if (this.paused) return
-      this.chunks.push({ end: ctx.currentTime, data: new Float32Array(e.inputBuffer.getChannelData(0)) })
-      const oldest = ctx.currentTime - KEEP_SECONDS
+      const data = new Float32Array(e.inputBuffer.getChannelData(0))
+      const end = ctx.currentTime
+      this.chunks.push({ end, data })
+      const oldest = end - KEEP_SECONDS
       while (this.chunks.length && this.chunks[0].end < oldest) this.chunks.shift()
+      if (this.onUtterance) this.detect(data, end - data.length / ctx.sampleRate)
     }
     // Node chỉ chạy khi nối tới đầu ra; không chép tín hiệu nên loa im lặng.
     this.source.connect(this.node)
@@ -50,6 +70,44 @@ export class AudioTail {
 
   now() {
     return this.ctx.currentTime
+  }
+
+  /**
+   * Cắt câu theo năng lượng từng khung 30 ms: to hơn hẳn nền ồn liên tục ~90 ms
+   * là bắt đầu nói, im lặng 0,7 giây là hết câu. Nền ồn tự cập nhật lúc im lặng.
+   */
+  private detect(data: Float32Array, start: number) {
+    const rate = this.ctx.sampleRate
+    const size = Math.max(1, Math.round(VAD_FRAME_SECONDS * rate))
+    for (let i = 0; i + size <= data.length; i += size) {
+      let sum = 0
+      for (let j = i; j < i + size; j++) sum += data[j] * data[j]
+      const rms = Math.sqrt(sum / size)
+      const t = start + (i + size) / rate
+      const threshold = Math.max(0.012, this.floor * 3.5)
+      if (rms > threshold) {
+        this.loud += 1
+        this.lastVoice = t
+        if (this.speechStart === null && this.loud >= 3) {
+          this.speechStart = t - 3 * VAD_FRAME_SECONDS
+          this.onSpeech?.(true)
+        }
+      } else {
+        this.loud = 0
+        if (rms > threshold * 0.7 && this.speechStart !== null) this.lastVoice = t
+        if (this.speechStart === null) this.floor = this.floor * 0.98 + Math.min(rms, threshold) * 0.02
+      }
+      if (this.speechStart === null) continue
+      if (t - this.lastVoice > VAD_END_SILENCE) {
+        const from = this.speechStart
+        this.speechStart = null
+        this.onSpeech?.(false)
+        if (this.lastVoice - from >= VAD_MIN_SPEECH) this.onUtterance?.(from - 0.25, this.lastVoice + 0.25)
+      } else if (t - this.speechStart > VAD_MAX_SECONDS) {
+        this.onUtterance?.(this.speechStart - 0.25, t)
+        this.speechStart = t
+      }
+    }
   }
 
   /** Âm thanh 16 kHz mono trong khoảng [from, to] (giây theo `now()`). */

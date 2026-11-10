@@ -35,7 +35,7 @@ const p = "leading-7"
 const ul = "my-1.5 list-disc pl-5 leading-7"
 
 export function MinutesTab({ meeting }: { meeting: Meeting }) {
-  const { access, records, setMinutesStatus, minutes } = useWorkspace()
+  const { records, setMinutesStatus, minutes } = useWorkspace()
   const live = minutes[meeting.id]
   const rec = records[meeting.id]
   const record = useSelectedRecord(meeting.id)
@@ -81,7 +81,8 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
     <>
       <RecordPicker meeting={meeting} />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        <ol className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold">
+        {/* Ghi âm cá nhân không qua duyệt: không hiện các bước Nháp → Chờ duyệt → Đã duyệt. */}
+        <ol className={cn("flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold", !meeting.projectId && "hidden")}>
           {steps.map((s, i) => (
             <li
               key={s.key}
@@ -114,11 +115,6 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
             {can?.approve && (
               <Button onClick={() => change("approved", "Biên bản đã duyệt · mọi người trong cuộc họp xem được")}>
                 Duyệt biên bản
-              </Button>
-            )}
-            {status === "approved" && access.canApproveMinutes(meeting) && (
-              <Button variant="soft" onClick={() => openDialog({ kind: "share", meetingId: meeting.id })}>
-                Chia sẻ biên bản
               </Button>
             )}
           </div>

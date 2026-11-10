@@ -88,6 +88,13 @@ function useRecordingState() {
   const speakerRef = useRef(guestNo(1).key)
   // Tự nhận người nói theo giọng (mặc định bật).
   const [autoSpeaker, setAutoSpeakerState] = useState(true)
+  /**
+   * Nguồn phiên âm trực tiếp: máy chủ (Whisper, chạy mọi trình duyệt, âm thanh
+   * không ra ngoài) hoặc nhận dạng của trình duyệt (Chrome/Edge, chữ hiện ngay).
+   */
+  const [liveSource, setLiveSource] = useState<"server" | "browser">("server")
+  // Số câu đang chờ máy chủ chép lời.
+  const [pendingLines, setPendingLines] = useState(0)
   const autoRef = useRef(true)
   const tailRef = useRef<AudioTail | null>(null)
   const linesRef = useRef<LiveLine[]>([])
@@ -113,15 +120,18 @@ function useRecordingState() {
   const elapsedRef = useRef(0)
   const resumedAtRef = useRef(0)
 
-  const elapsedSeconds = () =>
-    Math.floor((elapsedRef.current + (recorderRef.current?.state === "recording" ? Date.now() - resumedAtRef.current : 0)) / 1000)
+  const elapsedSeconds = useCallback(
+    () =>
+      Math.floor((elapsedRef.current + (recorderRef.current?.state === "recording" ? Date.now() - resumedAtRef.current : 0)) / 1000),
+    []
+  )
 
   // Đồng hồ tính theo thời gian thật nên không trôi khi tab bị trình duyệt làm chậm.
   useEffect(() => {
     if (phase !== "recording") return
     const id = setInterval(() => setSeconds(elapsedSeconds()), 500)
     return () => clearInterval(id)
-  }, [phase])
+  }, [phase, elapsedSeconds])
 
   // Đóng tab khi đang ghi hoặc chưa tải lên là mất bản ghi: hỏi lại trước.
   useEffect(() => {
@@ -175,9 +185,69 @@ function useRecordingState() {
 
   // Phiên âm trực tiếp: chỉ chạy khi đang ghi. Trình duyệt tự dừng nhận dạng sau
   // một lúc im lặng nên cần khởi động lại; bản chính thức vẫn do Whisper làm sau.
+  /**
+   * Phiên âm bằng máy chủ: trình duyệt tự cắt câu theo khoảng lặng (AudioTail),
+   * gửi từng câu; máy chủ trả chữ và vân giọng, câu hiện kèm người nói.
+   */
+  const serverUtterance = useCallback(
+    (from: number, to: number) => {
+      const tail = tailRef.current
+      const meetingId = sessionRef.current?.meetingId
+      if (!tail || !meetingId) return
+      const pcm = tail.slice(from, to)
+      if (pcm.length < 8000) return
+      const at = hhmmss(Math.max(0, elapsedSeconds() - Math.round(tail.now() - from)))
+      const wav = encodeWav(pcm)
+      setPendingLines((n) => n + 1)
+      queueRef.current = queueRef.current.then(async () => {
+        try {
+          const { text, embedding, matchedUser } = await live.transcribeLiveUtterance(meetingId, wav)
+          if (!text || sessionRef.current?.meetingId !== meetingId) return
+          const id = ++lineSeqRef.current
+          let speakerId = speakerRef.current
+          let auto = false
+          if (embedding && autoRef.current) {
+            const known = linesRef.current
+              .filter((l) => vectorsRef.current.has(l.id))
+              .map((l) => ({ speakerId: l.speakerId, vector: vectorsRef.current.get(l.id)! }))
+            const pick = pickSpeaker(embedding, known, matchedUser)
+            const picked = pick.newSpeaker ? newGuest() : pick.speakerId
+            if (picked) {
+              speakerId = picked
+              auto = true
+              speakerRef.current = picked
+              setSpeakerState(picked)
+            }
+          }
+          if (embedding) vectorsRef.current.set(id, embedding)
+          const line = { id, text, at, speakerId, auto }
+          linesRef.current = [...linesRef.current, line]
+          setLines((l) => [...l, line])
+        } catch {
+          // Mất một câu xem nhanh không sao: bản chính thức phiên âm lại cả bản ghi.
+        } finally {
+          setPendingLines((n) => Math.max(0, n - 1))
+        }
+      })
+    },
+    [elapsedSeconds, newGuest]
+  )
+
+  useEffect(() => {
+    const tail = tailRef.current
+    if (!liveTranscript || phase !== "recording" || liveSource !== "server" || !tail) return
+    tail.onUtterance = serverUtterance
+    tail.onSpeech = (active) => setInterim(active ? "đang nói…" : "")
+    return () => {
+      tail.onUtterance = null
+      tail.onSpeech = null
+      setInterim("")
+    }
+  }, [liveTranscript, phase, liveSource, serverUtterance])
+
   useEffect(() => {
     const Ctor = speechRecognitionCtor()
-    if (!liveTranscript || phase !== "recording" || !Ctor) return
+    if (!liveTranscript || phase !== "recording" || liveSource !== "browser" || !Ctor) return
     let running = true
     const recognition = new Ctor()
     recognition.lang = "vi-VN"
@@ -219,7 +289,7 @@ function useRecordingState() {
       recognition.abort()
       setInterim("")
     }
-  }, [liveTranscript, phase, identify])
+  }, [liveTranscript, phase, liveSource, identify, elapsedSeconds])
 
   const releaseMic = () => {
     tailRef.current?.close()
@@ -358,6 +428,9 @@ function useRecordingState() {
       },
 
       setLiveTranscript,
+      liveSource,
+      setLiveSource,
+      pendingLines,
       autoSpeaker,
 
       /** Bật/tắt tự nhận người nói theo giọng. */
@@ -449,7 +522,28 @@ function useRecordingState() {
         reset()
       },
     }),
-    [phase, session, seconds, error, stream, notes, liveTranscript, autoSpeaker, lines, interim, speaker, guests, finishing, upload, reset, addNotes, newGuest]
+    [
+      phase,
+      session,
+      seconds,
+      error,
+      stream,
+      notes,
+      liveTranscript,
+      liveSource,
+      pendingLines,
+      autoSpeaker,
+      lines,
+      interim,
+      speaker,
+      guests,
+      finishing,
+      upload,
+      reset,
+      addNotes,
+      newGuest,
+      elapsedSeconds,
+    ]
   )
 }
 

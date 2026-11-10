@@ -2,7 +2,8 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ChevronUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react"
+import { useState } from "react"
+import { Building2, Check, ChevronUp, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react"
 import { useTheme } from "next-themes"
 import { cn } from "cn"
 
@@ -18,6 +19,7 @@ import {
 import { ME, getPerson } from "@/lib/data/people"
 import { roleProfiles } from "@/lib/permissions"
 import { clearSession, getSession } from "@/lib/api/client"
+import * as live from "@/lib/api/live"
 import { writeRoleCookie } from "@/lib/session"
 
 const themes = [
@@ -26,16 +28,25 @@ const themes = [
   { value: "system", label: "Theo hệ thống", icon: Monitor },
 ]
 
+const roleText: Record<string, string> = { OWNER: "Chủ sở hữu", ADMIN: "Admin", MEMBER: "Thành viên", VIEWER: "Người xem" }
+
 export function UserMenu() {
   const router = useRouter()
   const { role } = useWorkspace()
   const { theme, setTheme } = useTheme()
   const me = getPerson(ME)
   const current = roleProfiles[role]
+  // Các workspace mình thuộc: nạp khi mở menu (được thêm vào workspace mới thì thấy ngay).
+  const [workspaces, setWorkspaces] = useState<live.Workspace[]>([])
+  const currentId = getSession()?.workspaceId
 
   return (
     <div className="border-t pt-2">
-      <DropdownMenu>
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) live.listWorkspaces().then(setWorkspaces).catch(() => {})
+        }}
+      >
         <DropdownMenuTrigger asChild>
           <button
             type="button"
@@ -72,6 +83,29 @@ export function UserMenu() {
               </button>
             ))}
           </div>
+          {workspaces.length > 1 && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[11.5px] font-bold tracking-wider text-faint uppercase">Workspace</DropdownMenuLabel>
+              {workspaces.map((w) => (
+                <DropdownMenuItem
+                  key={w._id}
+                  onSelect={() => {
+                    if (w._id === currentId) return
+                    live.switchWorkspace(w)
+                    // Tải lại toàn trang (không dùng router) để mọi store nạp lại theo workspace mới.
+                    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+                    window.location.assign("/dashboard")
+                  }}
+                >
+                  <Building2 />
+                  <span className="min-w-0 flex-1 truncate">{w.name}</span>
+                  <span className="text-xs text-muted-foreground">{w._id === currentId ? "Đang mở" : roleText[w.role] ?? w.role}</span>
+                  {w._id === currentId && <Check className="text-primary-text" />}
+                </DropdownMenuItem>
+              ))}
+            </>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem asChild>
             <Link href="/settings/account">

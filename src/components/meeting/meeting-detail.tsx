@@ -9,6 +9,7 @@ import { RecordActions, canRecord } from "@/components/meeting/record-actions"
 import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab"
 import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
 import { OverviewTab } from "@/components/meeting/overview-tab"
+import { PrintableMinutes } from "@/components/meeting/printable-minutes"
 import { TasksTab } from "@/components/meeting/tasks-tab"
 import { TranscriptTab } from "@/components/meeting/transcript-tab"
 import { useUi } from "@/components/providers/ui-store"
@@ -75,40 +76,45 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
 
   return (
     <>
-      <MeetingHeader meeting={meeting} />
-      <Tabs value={tab} onValueChange={(v) => setTab(v as MeetingTab)} className="gap-4.5">
-        <TabsList>
-          <TabsTrigger value="overview">Thông tin</TabsTrigger>
-          <TabsTrigger value="transcript">Transcript</TabsTrigger>
-          <TabsTrigger value="notes">
-            Ghi chú <span className={`${tabCount} bg-primary-soft text-primary-text`}>{notes.length}</span>
-          </TabsTrigger>
-          <TabsTrigger value="minutes">
-            Biên bản{" "}
-            <span className={`${tabCount} bg-primary-soft text-primary-text`}>
-              {meeting.minutesStatus ? minutesStatusLabel[meeting.minutesStatus] : "—"}
-            </span>
-          </TabsTrigger>
-          <TabsTrigger value="tasks">
-            Task <span className={`${tabCount} bg-ai-soft text-ai`}>{taskCount}</span>
-          </TabsTrigger>
-        </TabsList>
-        <TabsContent value="overview">
-          <OverviewTab meeting={meeting} />
-        </TabsContent>
-        <TabsContent value="transcript">
-          <TranscriptTab meeting={meeting} />
-        </TabsContent>
-        <TabsContent value="notes">
-          <NotesTab meeting={meeting} />
-        </TabsContent>
-        <TabsContent value="minutes">
-          <MinutesTab meeting={meeting} />
-        </TabsContent>
-        <TabsContent value="tasks">
-          <TasksTab meeting={meeting} />
-        </TabsContent>
-      </Tabs>
+      {/* Khi in chỉ in biên bản (PrintableMinutes), không in giao diện. */}
+      <PrintableMinutes meeting={meeting} />
+      <div data-print="hide">
+        <MeetingHeader meeting={meeting} />
+        <Tabs value={tab} onValueChange={(v) => setTab(v as MeetingTab)} className="gap-4.5">
+          <TabsList>
+            <TabsTrigger value="overview">Thông tin</TabsTrigger>
+            <TabsTrigger value="transcript">Transcript</TabsTrigger>
+            <TabsTrigger value="notes">
+              Ghi chú <span className={`${tabCount} bg-primary-soft text-primary-text`}>{notes.length}</span>
+            </TabsTrigger>
+            <TabsTrigger value="minutes">
+              Biên bản{" "}
+              <span className={`${tabCount} bg-primary-soft text-primary-text`}>
+                {/* Ghi âm cá nhân không có bước duyệt: chỉ báo đã có biên bản. */}
+                {!meeting.minutesStatus ? "—" : meeting.projectId ? minutesStatusLabel[meeting.minutesStatus] : "Có"}
+              </span>
+            </TabsTrigger>
+            <TabsTrigger value="tasks">
+              Task <span className={`${tabCount} bg-ai-soft text-ai`}>{taskCount}</span>
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview">
+            <OverviewTab meeting={meeting} />
+          </TabsContent>
+          <TabsContent value="transcript">
+            <TranscriptTab meeting={meeting} />
+          </TabsContent>
+          <TabsContent value="notes">
+            <NotesTab meeting={meeting} />
+          </TabsContent>
+          <TabsContent value="minutes">
+            <MinutesTab meeting={meeting} />
+          </TabsContent>
+          <TabsContent value="tasks">
+            <TasksTab meeting={meeting} />
+          </TabsContent>
+        </Tabs>
+      </div>
     </>
   )
 }

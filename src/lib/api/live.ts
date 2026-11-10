@@ -60,7 +60,49 @@ const workspaceId = () => getSession()?.workspaceId ?? ""
 
 /* ---------- Đăng nhập, đăng ký ---------- */
 
-type Workspace = { _id: string; name: string; role: WorkspaceRole }
+export type Workspace = { _id: string; name: string; role: WorkspaceRole; projectCount?: number; joinedAt?: string }
+
+const LAST_WORKSPACE = "mm.lastWorkspace"
+
+const rememberWorkspace = (id: string) => {
+  try {
+    localStorage.setItem(LAST_WORKSPACE, id)
+  } catch {
+    // Trình duyệt chặn lưu: lần sau chọn theo quy tắc mặc định.
+  }
+}
+
+/**
+ * Workspace mở khi đăng nhập: workspace được chỉ định (lời mời), không thì
+ * workspace dùng lần trước — trừ khi đó là workspace còn trống trong khi
+ * mình đã thuộc workspace khác có dự án (vd. vừa được thêm vào nhóm).
+ */
+function pickWorkspace(list: Workspace[], prefer?: string) {
+  const wanted = prefer ? list.find((w) => w._id === prefer) : undefined
+  if (wanted) return wanted
+  let last: string | null = null
+  try {
+    last = localStorage.getItem(LAST_WORKSPACE)
+  } catch {
+    last = null
+  }
+  const withProjects = list.filter((w) => (w.projectCount ?? 0) > 0)
+  const previous = list.find((w) => w._id === last)
+  if (previous && ((previous.projectCount ?? 0) > 0 || !withProjects.length)) return previous
+  const pool = withProjects.length ? withProjects : list
+  return [...pool].sort((a, b) => String(b.joinedAt ?? "").localeCompare(String(a.joinedAt ?? "")))[0]
+}
+
+/** Các workspace mình thuộc (để chuyển qua lại). */
+export const listWorkspaces = () => api<Workspace[]>("/me/workspaces")
+
+/** Chuyển sang workspace khác: đổi phiên rồi tải lại trang để nạp dữ liệu mới. */
+export function switchWorkspace(w: Workspace) {
+  const session = getSession()
+  if (!session) return
+  saveSession({ ...session, workspaceId: w._id, workspaceName: w.name, workspaceRole: w.role })
+  rememberWorkspace(w._id)
+}
 
 type Tokens = { accessToken: string; refreshToken: string }
 
@@ -116,9 +158,9 @@ async function finishSignIn(
     await createOwnWorkspace(`Workspace của ${me.fullname || me.username}`)
     workspaces = await api<Workspace[]>("/me/workspaces")
   }
-  const prefer = joined?.workspaceId ?? preferWorkspaceId
-  const workspace = workspaces.find((w) => w._id === prefer) ?? workspaces[0]
+  const workspace = pickWorkspace(workspaces, joined?.workspaceId ?? preferWorkspaceId)
   if (!workspace) throw new Error("Tài khoản chưa thuộc workspace nào")
+  rememberWorkspace(workspace._id)
 
   const session: Session = {
     ...draft,
@@ -504,6 +546,20 @@ export async function identifyLiveSpeaker(meetingId: string, wav: Blob) {
     { method: "POST", body: form, meetingId }
   )
   return { embedding: res.embedding, matchedUser: res.match ? toUiUser(res.match.userId) : null }
+}
+
+/**
+ * Phiên âm trực tiếp bằng máy chủ: một câu (wav) → chữ (Whisper), vân giọng và
+ * người tham dự khớp giọng. Dùng khi trình duyệt không tự nhận dạng được.
+ */
+export async function transcribeLiveUtterance(meetingId: string, wav: Blob) {
+  const form = new FormData()
+  form.append("audio", wav, "cau-noi.wav")
+  const res = await api<{ text: string; embedding: number[] | null; match: { userId: string; score: number } | null }>(
+    "/meeting-processing/live-utterance",
+    { method: "POST", body: form, meetingId }
+  )
+  return { text: res.text, embedding: res.embedding, matchedUser: res.match ? toUiUser(res.match.userId) : null }
 }
 
 /* ---------- Biên bản ---------- */
