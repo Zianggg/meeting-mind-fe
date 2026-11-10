@@ -75,6 +75,16 @@ export function createAccess(role: UiRole) {
    */
   const canApproveMinutes = (meeting: Meeting) => isAdmin || canManageProject(meeting.projectId)
 
+  /**
+   * Tự ghi âm / tải bản ghi của mình: ai trong dự án cũng được (trừ người chỉ
+   * xem); cuộc họp ngoài dự án thì ai được mời (danh sách từ backend đã lọc).
+   */
+  const canRecordMeeting = (meeting: Meeting) => {
+    if (isAdmin || !meeting.projectId) return true
+    const r = projectRole(meeting.projectId)
+    return r === "PM" || r === "MEMBER"
+  }
+
   /** Sửa transcript, gán tên người nói: PM/Admin hoặc người tạo cuộc họp (§13.4). */
   const canEditTranscript = (meeting: Meeting) =>
     canManageMeeting(meeting) || (meeting.createdById === ME && canViewMeeting(meeting))
@@ -107,6 +117,7 @@ export function createAccess(role: UiRole) {
     canViewMeeting,
     canManageMeeting,
     canApproveMinutes,
+    canRecordMeeting,
     canEditTranscript,
     canUpdateTaskStatus,
     canPlanTask,

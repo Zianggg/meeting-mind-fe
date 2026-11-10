@@ -6,10 +6,19 @@ import { useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"
 import { Button } from "@/components/ui/button"
 import type { Meeting } from "@/lib/data/types"
+import type { Access } from "@/lib/permissions"
 
-/** Cuộc họp trực tiếp chưa có bản ghi: ghi âm ngay trên trình duyệt hoặc tải tệp có sẵn. */
-export function canRecord(meeting: Meeting, canCreate: boolean) {
-  return canCreate && meeting.sourceType === "in_person" && meeting.phase === "scheduled"
+/**
+ * Cuộc họp trực tiếp chưa chốt biên bản: ai cũng tự ghi âm trên trình duyệt
+ * hoặc tải tệp của mình lên. Mỗi người ghi có transcript và biên bản nháp riêng.
+ */
+export function canRecord(meeting: Meeting, access: Access) {
+  return (
+    access.canRecordMeeting(meeting) &&
+    (meeting.sourceType === "in_person" || meeting.sourceType === "upload") &&
+    meeting.phase !== "completed" &&
+    meeting.phase !== "bot_scheduled"
+  )
 }
 
 export function RecordActions({ meeting }: { meeting: Meeting }) {

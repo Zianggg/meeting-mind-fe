@@ -74,6 +74,9 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   // Đổi dự án thì người không thuộc dự án mới tự bị bỏ khỏi danh sách mời.
   const people = picked.filter((id) => invitable.includes(id))
   const setPeople = setPicked
+  // Người ghi âm chính (thư ký): transcript của người này ai tham dự cũng xem được.
+  const [recorder, setRecorder] = useState<string>(ME)
+  const recorderId = people.includes(recorder) ? recorder : ""
 
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")
@@ -87,6 +90,7 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
         sourceType: mode,
         meetingUrl: link.trim(),
         participantIds: people,
+        recorderId: recorderId || null,
       })
       .then(async (id) => {
         await reloadWorkspace()
@@ -164,6 +168,22 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
           ))}
         </div>
       </FormField>
+      {mode !== "meeting_link" && (
+        <FormField label="Người ghi âm chính (thư ký)">
+          <NativeSelect value={recorderId} onChange={(e) => setRecorder(e.target.value)}>
+            <option value="">Không chỉ định</option>
+            {people.map((id) => (
+              <option key={id} value={id}>
+                {id === ME ? `${getPerson(ME).name} (tôi)` : getPerson(id).name}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó và PM xem. Transcript của thư ký thì mọi người
+            tham dự xem được ngay.
+          </p>
+        </FormField>
+      )}
     </Modal>
   )
 }

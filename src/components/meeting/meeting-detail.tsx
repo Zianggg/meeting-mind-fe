@@ -114,15 +114,36 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
 }
 
 function MeetingHeader({ meeting }: { meeting: Meeting }) {
-  const { access, setMinutesStatus } = useWorkspace()
+  const { access, records, minutes, setMinutesStatus } = useWorkspace()
   const { openDialog } = useUi()
   const manage = access.canManageMeeting(meeting)
-  const reviewing = meeting.phase === "pending_review" && meeting.minutesStatus !== "approved"
+  // Thao tác duyệt theo bản ghi đang mở (backend quyết định ai được làm gì).
+  const can = records[meeting.id]?.can
+  const minutesStatus = minutes[meeting.id]?.status
 
   let actions: React.ReactNode = null
   // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
   if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
-  else if (canRecord(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
+  // Người duyệt: duyệt hoặc không duyệt (nêu lý do) bản ghi đang mở.
+  else if (can?.approve)
+    actions = (
+      <>
+        {can.reject && (
+          <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
+            Không duyệt
+          </Button>
+        )}
+        <Button
+          onClick={() => {
+            setMinutesStatus(meeting.id, "approved")
+            toast.success("Đã duyệt biên bản", { description: "Mọi người trong cuộc họp giờ xem được biên bản này." })
+          }}
+        >
+          Duyệt
+        </Button>
+      </>
+    )
+  else if (canRecord(meeting, access)) actions = <RecordActions meeting={meeting} />
   else if (meeting.phase === "scheduled")
     actions = (
       <Badge variant="info">
@@ -133,25 +154,7 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
     actions = <Button onClick={() => openDialog({ kind: "bot" })}>Cấu hình bot</Button>
   else if (meeting.phase === "failed" && manage)
     actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải lại tệp</Button>
-  // Chờ duyệt: PM/Admin duyệt hoặc không duyệt (nêu lý do); thành viên chỉ xem.
-  else if (reviewing && access.canApproveMinutes(meeting))
-    actions = (
-      <>
-        <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
-          Không duyệt
-        </Button>
-        <Button
-          onClick={() => {
-            setMinutesStatus(meeting.id, "approved")
-            toast.success("Đã duyệt biên bản", { description: "Cuộc họp chuyển sang Đã hoàn tất." })
-          }}
-        >
-          Duyệt
-        </Button>
-      </>
-    )
-  else if (reviewing && meeting.minutesStatus === "pending_approval")
-    actions = <Badge variant="warn">Chờ PM hoặc Admin duyệt</Badge>
+  else if (minutesStatus === "pending_approval") actions = <Badge variant="warn">Chờ PM hoặc Admin duyệt</Badge>
   else if (meeting.minutesStatus === "approved")
     actions = (
       <>

@@ -25,6 +25,7 @@ import {
   toReviews,
   toTask,
   toTranscript,
+  toUiUser,
   todayIso,
 } from "@/lib/api/adapters"
 import { api, getSession, saveSession, type Session } from "@/lib/api/client"
@@ -240,6 +241,32 @@ export async function loadWorkspace(
 
 /* ---------- Chi tiết cuộc họp ---------- */
 
+/** Một bản ghi của cuộc họp mình xem được: mỗi người ghi âm có transcript và biên bản riêng. */
+export type MeetingRecordInfo = {
+  id: string
+  recordedById: string | null
+  recordedByName: string
+  createdAt: string | null
+  /** Người ghi là thư ký (người được chỉ định ghi âm). */
+  designated: boolean
+  /** Nguồn của biên bản đã duyệt. */
+  official: boolean
+  mine: boolean
+  minutesStatus: MinutesStatus | null
+}
+
+/** Thao tác được phép trên bản ghi đang mở (backend quyết định). */
+export type RecordPermissions = {
+  editTranscript: boolean
+  reanalyze: boolean
+  editMinutes: boolean
+  submit: boolean
+  approve: boolean
+  reject: boolean
+}
+
+export type MeetingRecords = { list: MeetingRecordInfo[]; selectedId: string | null; can: RecordPermissions }
+
 export type MeetingDetailData = {
   transcript: TranscriptSegment[]
   reviews: ReviewItem[]
@@ -247,44 +274,47 @@ export type MeetingDetailData = {
   notes: Note[]
   agenda: AgendaItem[]
   participants: Participant[]
+  records: MeetingRecords
 }
 
-export async function loadMeetingDetail(meeting: Meeting): Promise<MeetingDetailData> {
-  const meetingId = meeting.id
-  const scope = { meetingId }
+type ApiMeetingContent = {
+  records: (Omit<MeetingRecordInfo, "recordedByName"> & { recordedByName?: string })[]
+  selectedId: string | null
+  transcript: ApiSegment[]
+  minutes: ApiMinutesVersion | null
+  reviewItems: ApiReviewItem[]
+  can: RecordPermissions
+}
 
-  const [versions, info, notes] = await Promise.all([
-    api<{ _id: string; isCurrent: boolean }[]>("/transcript-version/many", { query: { condition: { meetingId } }, ...scope }),
+/**
+ * Chi tiết cuộc họp theo góc nhìn của mình: backend chỉ trả các bản ghi mình
+ * xem được, và transcript, biên bản, đề xuất của bản đang mở (`recordId`, bỏ
+ * trống thì bản backend chọn trước).
+ */
+export async function loadMeetingDetail(meeting: Meeting, recordId?: string | null): Promise<MeetingDetailData> {
+  const meetingId = meeting.id
+  const [content, info, notes] = await Promise.all([
+    api<ApiMeetingContent>(`/workflow/meetings/${meetingId}/content`, { query: { record: recordId || undefined } }),
     api<{ agenda: ApiAgendaItem[]; participants: ApiParticipant[] }>(`/workflow/meetings/${meetingId}/info`),
     api<ApiNote[]>(`/workflow/meetings/${meetingId}/notes`),
   ])
-  const current = versions.find((v) => v.isCurrent) ?? versions[0]
-  const [segments, minutesList, batches] = await Promise.all([
-    current
-      ? api<ApiSegment[]>("/transcript-segment/many", { query: { condition: { meetingId, transcriptVersionId: current._id } }, ...scope })
-      : Promise.resolve([]),
-    api<{ currentVersionId: string | null }[]>("/meeting-minutes/many", { query: { condition: { meetingId } }, ...scope }),
-    api<{ _id: string; createdAt: string }[]>("/review-batch/many", { query: { condition: { meetingId } }, ...scope }),
-  ])
-
-  const transcript = toTranscript(segments, meeting)
-
-  // Lô đề xuất mới nhất ứng với lần AI phân tích gần nhất.
-  const batch = [...batches].sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]
-  const items = batch
-    ? await api<ApiReviewItem[]>("/review-item/many", { query: { condition: { reviewBatchId: batch._id } }, ...scope })
-    : []
-
-  const versionId = minutesList[0]?.currentVersionId
-  const version = versionId ? await api<ApiMinutesVersion>(`/minutes-version/${versionId}`, scope) : null
-
+  const transcript = toTranscript(content.transcript, meeting)
   return {
     transcript,
-    reviews: toReviews(items, meeting, transcript),
-    minutes: version ? toMinutes(version, items) : null,
+    reviews: toReviews(content.reviewItems, meeting, transcript),
+    minutes: content.minutes ? toMinutes(content.minutes, content.reviewItems) : null,
     notes: notes.map(toNote),
     agenda: toAgenda(info.agenda),
     participants: toParticipants(info.participants),
+    records: {
+      list: content.records.map((r) => ({
+        ...r,
+        recordedById: toUiUser(r.recordedById),
+        recordedByName: r.recordedByName ?? "Không rõ người ghi",
+      })),
+      selectedId: content.selectedId,
+      can: content.can,
+    },
   }
 }
 
@@ -299,6 +329,8 @@ export type NewMeetingInput = {
   meetingUrl?: string
   participantIds: string[]
   agenda?: AgendaItem[]
+  /** Người ghi âm chính (thư ký); transcript của người này ai tham dự cũng xem được. */
+  recorderId?: string | null
 }
 
 export async function createMeeting(input: NewMeetingInput): Promise<string> {
@@ -314,6 +346,7 @@ export async function createMeeting(input: NewMeetingInput): Promise<string> {
       durationMin: 60,
       participantIds: input.participantIds.map((id) => toApiUser(id)!),
       agenda: input.agenda,
+      recorderId: toApiUser(input.recorderId) ?? undefined,
     },
   })
   return meeting._id
@@ -344,7 +377,7 @@ export async function uploadRecording(file: File, meetingId: string) {
 /* ---------- Biên bản ---------- */
 
 /** Bước chuyển trạng thái biên bản → route nghiệp vụ tương ứng. */
-export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: MinutesStatus) {
+export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: MinutesStatus, versionId?: string) {
   const step =
     from === "draft" && to === "pending_approval"
       ? "submit"
@@ -354,8 +387,18 @@ export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: 
           ? "new-draft"
           : null
   if (!step) throw new Error("Bước chuyển trạng thái biên bản không hợp lệ")
-  return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST" })
+  return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST", body: { versionId } })
 }
+
+export type MinutesEdit = { summary: string; decisions: string[]; openIssues: string[] }
+
+/** Người ghi sửa biên bản nháp của bản ghi mình. */
+export const updateMinutes = (meetingId: string, versionId: string, edit: MinutesEdit) =>
+  api(`/workflow/meetings/${meetingId}/minutes`, { method: "PUT", body: { versionId, ...edit } })
+
+/** Chỉ định người ghi âm chính (thư ký); `null` thì bỏ chỉ định. */
+export const setMeetingRecorder = (meetingId: string, userId: string | null) =>
+  api(`/workflow/meetings/${meetingId}/recorder`, { method: "PUT", body: { userId: toApiUser(userId) } })
 
 /* ---------- Giọng nói của tôi ---------- */
 
@@ -374,8 +417,8 @@ export function enrollVoice(samples: Blob[]) {
 export const deleteVoice = () => api<VoiceStatus>("/me/voice", { method: "DELETE" })
 
 /** Không duyệt: biên bản về nháp, lý do hiện lại cho người tạo cuộc họp. */
-export const rejectMinutes = (meetingId: string, reason: string) =>
-  api(`/workflow/meetings/${meetingId}/minutes/reject`, { method: "POST", body: { reason } })
+export const rejectMinutes = (meetingId: string, reason: string, versionId?: string) =>
+  api(`/workflow/meetings/${meetingId}/minutes/reject`, { method: "POST", body: { reason, versionId } })
 
 /* ---------- Thông báo ---------- */
 
@@ -475,11 +518,15 @@ export const addNote = (meetingId: string, note: { body: string; type: NoteType;
 
 export const toggleNoteInMinutes = (noteId: string) => api(`/workflow/notes/${noteId}/toggle-minutes`, { method: "POST" })
 
-export const assignSpeaker = (meetingId: string, speakerLabel: string, userId: string | null) =>
-  api(`/workflow/meetings/${meetingId}/speakers`, { method: "POST", body: { speakerLabel, userId: toApiUser(userId) } })
+export const assignSpeaker = (meetingId: string, speakerLabel: string, userId: string | null, transcriptVersionId?: string) =>
+  api(`/workflow/meetings/${meetingId}/speakers`, {
+    method: "POST",
+    body: { speakerLabel, userId: toApiUser(userId), transcriptVersionId },
+  })
 
-/** Chạy lại AI trên transcript hiện tại, dùng tên người nói đã gán. */
-export const reanalyze = (meetingId: string) => api(`/workflow/meetings/${meetingId}/reanalyze`, { method: "POST", meetingId })
+/** Chạy lại AI trên một bản ghi, dùng tên người nói đã gán. */
+export const reanalyze = (meetingId: string, transcriptVersionId?: string) =>
+  api(`/workflow/meetings/${meetingId}/reanalyze`, { method: "POST", meetingId, body: { transcriptVersionId } })
 
 /* ---------- Dự án, thành viên ---------- */
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useCallback, useEffect, useMemo, useState } from "react"
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
@@ -33,8 +33,10 @@ type Data = {
   notes: Record<string, Note[]>
   transcripts: Record<string, TranscriptSegment[]>
   ignoredRisks: string[]
-  /** Biên bản theo meetingId. */
+  /** Biên bản của bản ghi đang mở, theo meetingId. */
   minutes: Record<string, LiveMinutes>
+  /** Bản ghi mình xem được và thao tác được phép trên bản đang mở, theo meetingId. */
+  records: Record<string, live.MeetingRecords>
   /** Agenda theo meetingId. */
   agendas: Record<string, AgendaItem[]>
 }
@@ -47,6 +49,7 @@ const emptyData: Data = {
   transcripts: {},
   ignoredRisks: [],
   minutes: {},
+  records: {},
   agendas: {},
 }
 
@@ -153,23 +156,33 @@ function useWorkspaceState(initialRole: UiRole) {
     }
   }, [onApiError, router, attempt])
 
-  /** Nạp transcript, đề xuất AI, biên bản, ghi chú, agenda của một cuộc họp. */
+  // Bản ghi đang mở của từng cuộc họp: giữ qua các lần nạp lại sau thao tác.
+  const selectedRecord = useRef<Record<string, string>>({})
+
+  /** Nạp transcript, đề xuất AI, biên bản (của bản ghi đang mở), ghi chú, agenda của một cuộc họp. */
   const loadMeeting = useCallback(
     async (meeting: Meeting) => {
       if (!meeting.serverChecked) return
       try {
-        const detail = await live.loadMeetingDetail(meeting)
-        setData((d) => ({
-          ...d,
-          meetings: d.meetings.map((m) =>
-            m.id === meeting.id && detail.participants.length ? { ...m, participants: detail.participants } : m
-          ),
-          transcripts: { ...d.transcripts, [meeting.id]: detail.transcript },
-          reviews: [...d.reviews.filter((r) => r.meetingId !== meeting.id), ...detail.reviews],
-          minutes: detail.minutes ? { ...d.minutes, [meeting.id]: detail.minutes } : d.minutes,
-          notes: { ...d.notes, [meeting.id]: detail.notes },
-          agendas: { ...d.agendas, [meeting.id]: detail.agenda },
-        }))
+        const detail = await live.loadMeetingDetail(meeting, selectedRecord.current[meeting.id])
+        if (detail.records.selectedId) selectedRecord.current[meeting.id] = detail.records.selectedId
+        setData((d) => {
+          const minutes = { ...d.minutes }
+          if (detail.minutes) minutes[meeting.id] = detail.minutes
+          else delete minutes[meeting.id]
+          return {
+            ...d,
+            meetings: d.meetings.map((m) =>
+              m.id === meeting.id && detail.participants.length ? { ...m, participants: detail.participants } : m
+            ),
+            transcripts: { ...d.transcripts, [meeting.id]: detail.transcript },
+            reviews: [...d.reviews.filter((r) => r.meetingId !== meeting.id), ...detail.reviews],
+            minutes,
+            records: { ...d.records, [meeting.id]: detail.records },
+            notes: { ...d.notes, [meeting.id]: detail.notes },
+            agendas: { ...d.agendas, [meeting.id]: detail.agenda },
+          }
+        })
       } catch (err) {
         onApiError(err)
       }
@@ -278,18 +291,45 @@ function useWorkspaceState(initialRole: UiRole) {
       addMeeting(meeting: Meeting) {
         setData((d) => ({ ...d, meetings: [meeting, ...d.meetings] }))
       },
+      /** Đổi trạng thái biên bản của bản ghi đang mở (gửi duyệt, duyệt). */
       setMinutesStatus(id: string, status: MinutesStatus) {
-        const from = data.meetings.find((m) => m.id === id)?.minutesStatus
-        if (!from) return
-        remote(() => live.changeMinutesStatus(id, from, status), () => reloadMeeting(id))
+        const current = data.minutes[id]
+        if (!current) return
+        remote(() => live.changeMinutesStatus(id, current.status, status, current.id), () => reloadMeeting(id))
       },
-      /** Không duyệt biên bản, kèm lý do. */
+      /** Không duyệt biên bản của bản ghi đang mở, kèm lý do. */
       rejectMinutes(id: string, reason: string) {
-        remote(() => live.rejectMinutes(id, reason), () => reloadMeeting(id))
+        remote(() => live.rejectMinutes(id, reason, data.minutes[id]?.id), () => reloadMeeting(id))
       },
-      /** Phân tích lại để biên bản và đề xuất dùng tên người nói vừa gán. */
+      /** Người ghi sửa biên bản nháp của mình. Trả về promise để màn sửa biết khi nào lưu xong. */
+      async updateMinutes(id: string, edit: live.MinutesEdit) {
+        const current = data.minutes[id]
+        if (!current) return false
+        try {
+          await live.updateMinutes(id, current.id, edit)
+          await reloadMeeting(id)
+          return true
+        } catch (err) {
+          onApiError(err)
+          return false
+        }
+      },
+      /** Mở bản ghi khác của cuộc họp (của mình, của thư ký, bản đã duyệt…). */
+      selectRecord(meetingId: string, recordId: string) {
+        selectedRecord.current[meetingId] = recordId
+        const meeting = data.meetings.find((m) => m.id === meetingId)
+        if (meeting) void loadMeeting(meeting)
+      },
+      /** Chỉ định người ghi âm chính (thư ký) của cuộc họp. */
+      setRecorder(meetingId: string, userId: string | null) {
+        remote(() => live.setMeetingRecorder(meetingId, userId), () => reloadMeeting(meetingId))
+      },
+      /** Phân tích lại bản ghi đang mở để biên bản và đề xuất dùng tên người nói vừa gán. */
       reanalyze(meetingId: string) {
-        remote(() => live.reanalyze(meetingId), () => reloadMeeting(meetingId))
+        remote(
+          () => live.reanalyze(meetingId, data.records[meetingId]?.selectedId ?? undefined),
+          () => reloadMeeting(meetingId)
+        )
       },
       /**
        * Gắn tên cho một nhãn người nói. Không âm thầm đổi người được giao trong task
@@ -297,7 +337,10 @@ function useWorkspaceState(initialRole: UiRole) {
        */
       assignSpeaker(meetingId: string, label: string, userId: string | null) {
         const raw = data.transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label
-        remote(() => live.assignSpeaker(meetingId, raw, userId), () => reloadMeeting(meetingId))
+        remote(
+          () => live.assignSpeaker(meetingId, raw, userId, data.records[meetingId]?.selectedId ?? undefined),
+          () => reloadMeeting(meetingId)
+        )
       },
       toggleNoteInMinutes(meetingId: string, noteId: string) {
         setData((d) => ({
@@ -324,7 +367,7 @@ function useWorkspaceState(initialRole: UiRole) {
         setData((d) => ({ ...d, ignoredRisks: [...d.ignoredRisks, key] }))
       },
     }
-  }, [data.reviews, data.meetings, data.transcripts, onApiError, reloadWorkspace, reloadMeeting, loadTask])
+  }, [data.reviews, data.meetings, data.transcripts, data.minutes, data.records, onApiError, reloadWorkspace, reloadMeeting, loadMeeting, loadTask])
 
   return {
     role,

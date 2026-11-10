@@ -1,5 +1,7 @@
 "use client"
 
+import { toast } from "sonner"
+
 import { MeetingDocumentsPanel } from "@/components/knowledge/meeting-documents"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -7,13 +9,14 @@ import { TaskStatusBadge } from "@/components/shared/labels"
 import { Panel, PanelHeader, RowList, RowTitle, rowClass, rowLinkClass } from "@/components/shared/panel"
 import { PersonAvatar } from "@/components/shared/person"
 import { Badge } from "@/components/ui/badge"
+import { NativeSelect } from "@/components/ui/native-select"
 import { participantRoleLabel } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { disciplineLabel, getProject } from "@/lib/data/projects"
 import type { Meeting } from "@/lib/data/types"
 
 export function OverviewTab({ meeting }: { meeting: Meeting }) {
-  const { access, tasks, agendas } = useWorkspace()
+  const { access, tasks, agendas, setRecorder } = useWorkspace()
   const { openTask } = useUi()
   const agenda = agendas[meeting.id] ?? []
   const carried = tasks
@@ -74,6 +77,30 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
               )
             })}
           </RowList>
+          {/* Thư ký: transcript của người này ai tham dự cũng xem được trước khi duyệt. */}
+          {meeting.serverChecked && access.canManageMeeting(meeting) && meeting.sourceType !== "meeting_link" && (
+            <div className="flex flex-col gap-1.5 border-t px-4.5 py-3 text-[13px]">
+              <span className="font-semibold">Người ghi âm chính (thư ký)</span>
+              <NativeSelect
+                value={meeting.participants.find((p) => p.role === "secretary")?.userId ?? ""}
+                onChange={(e) => {
+                  setRecorder(meeting.id, e.target.value || null)
+                  toast.success(e.target.value ? `Đã chỉ định ${getPerson(e.target.value).name} ghi âm chính` : "Đã bỏ chỉ định thư ký")
+                }}
+                aria-label="Người ghi âm chính"
+              >
+                <option value="">Không chỉ định</option>
+                {meeting.participants.map((p) => (
+                  <option key={p.userId} value={p.userId}>
+                    {getPerson(p.userId).name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="text-xs text-muted-foreground">
+                Transcript của thư ký mọi người tham dự xem được; bản ghi của người khác chỉ người ghi và PM xem.
+              </span>
+            </div>
+          )}
         </Panel>
         {/* Thêm/xóa ngang quyền sửa biên bản (PM/Admin hoặc người tạo cuộc họp). */}
         <MeetingDocumentsPanel meeting={meeting} canEdit={access.canEditTranscript(meeting)} />

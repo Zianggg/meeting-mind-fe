@@ -1,16 +1,19 @@
 "use client"
 
-import { CircleAlert, FileText } from "lucide-react"
+import { useState } from "react"
+import { CircleAlert, FileText, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
 import { useVisibleNotes } from "@/components/meeting/notes-tab"
+import { RecordPicker, useSelectedRecord } from "@/components/meeting/record-picker"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { AiMark, SourceStamp } from "@/components/shared/labels"
 import { Panel, PanelHeader } from "@/components/shared/panel"
 import { Button } from "@/components/ui/button"
+import { Textarea } from "@/components/ui/textarea"
 import { ME, getPerson } from "@/lib/data/people"
 import type { LiveMinutes } from "@/lib/api/adapters"
 import type { Meeting, MinutesStatus } from "@/lib/data/types"
@@ -32,22 +35,43 @@ const p = "leading-7"
 const ul = "my-1.5 list-disc pl-5 leading-7"
 
 export function MinutesTab({ meeting }: { meeting: Meeting }) {
-  const { access, setMinutesStatus, minutes } = useWorkspace()
+  const { access, records, setMinutesStatus, minutes } = useWorkspace()
   const live = minutes[meeting.id]
+  const rec = records[meeting.id]
+  const record = useSelectedRecord(meeting.id)
   const { openDialog } = useUi()
-  const status = meeting.minutesStatus
+  const [editing, setEditing] = useState(false)
 
-  if (!status) {
+  if (!live) {
+    // Biên bản nháp chỉ người ghi âm và người duyệt xem được (backend quyết định).
+    const own = rec?.list.some((r) => r.mine)
     return (
-      <Panel>
-        <EmptyState icon={FileText} title="Biên bản sẽ được tạo sau khi xử lý xong bản ghi" />
-      </Panel>
+      <>
+        <RecordPicker meeting={meeting} />
+        <Panel>
+          <EmptyState
+            icon={FileText}
+            title={
+              !rec && !meeting.minutesStatus
+                ? "Biên bản sẽ được tạo sau khi xử lý xong bản ghi"
+                : own
+                  ? "Biên bản của bản ghi này chưa có"
+                  : "Chưa có biên bản bạn xem được"
+            }
+            description={
+              !rec || own
+                ? undefined
+                : "Biên bản nháp chỉ người ghi âm và PM xem được. Bạn sẽ thấy biên bản khi PM duyệt."
+            }
+          />
+        </Panel>
+      </>
     )
   }
 
+  const status = live.status
+  const can = rec?.can
   const index = steps.findIndex((s) => s.key === status)
-  const canApprove = access.canApproveMinutes(meeting)
-  const canEdit = access.canEditTranscript(meeting)
   const change = (next: MinutesStatus, message: string) => {
     setMinutesStatus(meeting.id, next)
     toast(message)
@@ -55,6 +79,7 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
 
   return (
     <>
+      <RecordPicker meeting={meeting} />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <ol className="flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold">
           {steps.map((s, i) => (
@@ -71,31 +96,36 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
             </li>
           ))}
         </ol>
-        <div className="ml-auto flex flex-wrap gap-2">
-          {status === "draft" && canEdit && !canApprove && (
-            <Button onClick={() => change("pending_approval", "Đã gửi duyệt")}>Gửi duyệt</Button>
-          )}
-          {status !== "approved" && canApprove && (
-            <>
+        {!editing && (
+          <div className="ml-auto flex flex-wrap gap-2">
+            {can?.editMinutes && (
+              <Button variant="soft" onClick={() => setEditing(true)}>
+                <Pencil /> Chỉnh sửa biên bản
+              </Button>
+            )}
+            {can?.submit && !can.approve && (
+              <Button onClick={() => change("pending_approval", "Đã gửi duyệt")}>Gửi duyệt</Button>
+            )}
+            {can?.reject && (
               <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
                 Không duyệt
               </Button>
-              <Button onClick={() => change("approved", "Biên bản đã duyệt · chuyển sang Đã hoàn tất")}>Duyệt biên bản</Button>
-            </>
-          )}
-          {status === "approved" && (
-            <>
-              {canApprove && (
-                <Button variant="soft" onClick={() => openDialog({ kind: "share", meetingId: meeting.id })}>
-                  Chia sẻ biên bản
-                </Button>
-              )}
-            </>
-          )}
-        </div>
+            )}
+            {can?.approve && (
+              <Button onClick={() => change("approved", "Biên bản đã duyệt · mọi người trong cuộc họp xem được")}>
+                Duyệt biên bản
+              </Button>
+            )}
+            {status === "approved" && access.canApproveMinutes(meeting) && (
+              <Button variant="soft" onClick={() => openDialog({ kind: "share", meetingId: meeting.id })}>
+                Chia sẻ biên bản
+              </Button>
+            )}
+          </div>
+        )}
       </div>
 
-      {live?.rejected && (
+      {live.rejected && (
         <div role="status" className="mb-4 flex gap-2.5 rounded-xl border border-bad/30 bg-bad-soft px-4 py-3 text-[13.5px]">
           <CircleAlert className="mt-0.5 size-4.5 shrink-0 text-bad" />
           <p>
@@ -112,38 +142,107 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
 
       <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <Panel>
-          <article className="max-w-190 px-4.5 py-4 text-[14px]">
-            <div className="flex flex-wrap gap-3.5 text-[12.5px] text-muted-foreground">
-              <AiMark />
-              <span className="font-bold text-primary-text">▍Người sửa</span>
-              <span>Biên bản đã duyệt là bản chốt, không sửa nữa.</span>
-            </div>
-            {live ? <BackendMinutes minutes={live} /> : <p className="mt-4 text-muted-foreground">Đang tải biên bản…</p>}
-            <AllowedNotes meetingId={meeting.id} />
-          </article>
+          {editing ? (
+            <MinutesEditor key={live.id} meetingId={meeting.id} minutes={live} onDone={() => setEditing(false)} />
+          ) : (
+            <article className="max-w-190 px-4.5 py-4 text-[14px]">
+              <div className="flex flex-wrap gap-3.5 text-[12.5px] text-muted-foreground">
+                <AiMark />
+                {record && (
+                  <span className="font-bold text-primary-text">
+                    ▍{record.mine ? "Bản ghi của bạn" : `Bản ghi của ${record.recordedByName}`}
+                  </span>
+                )}
+                <span>
+                  {status === "approved"
+                    ? "Biên bản đã duyệt là bản chốt, không sửa nữa."
+                    : "Chỉ người ghi âm bản này sửa được biên bản."}
+                </span>
+              </div>
+              <BackendMinutes minutes={live} />
+              <AllowedNotes meetingId={meeting.id} />
+            </article>
+          )}
         </Panel>
         <Panel>
           <PanelHeader title="Phiên bản" />
-          {live ? (
-            <ul className="divide-y text-[13px]">
-              <li className="flex items-center gap-2.5 px-4.5 py-3">
-                <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_var(--primary-soft)]" />
-                <b className="flex-1">
-                  v{live.versionNo} · {steps[index].label}
-                </b>
+          <ul className="divide-y text-[13px]">
+            <li className="flex items-center gap-2.5 px-4.5 py-3">
+              <span className="size-2.5 rounded-full bg-primary shadow-[0_0_0_4px_var(--primary-soft)]" />
+              <b className="flex-1">
+                v{live.versionNo} · {steps[index].label}
+              </b>
+            </li>
+            {live.versionNo > 1 && (
+              <li className="px-4.5 py-3 text-muted-foreground">
+                Còn {live.versionNo - 1} phiên bản trước, chưa xem được từ giao diện.
               </li>
-              {live.versionNo > 1 && (
-                <li className="px-4.5 py-3 text-muted-foreground">
-                  Còn {live.versionNo - 1} phiên bản trước, chưa xem được từ giao diện.
-                </li>
-              )}
-            </ul>
-          ) : (
-            <p className="px-4.5 py-3 text-[13px] text-muted-foreground">Đang tải…</p>
-          )}
+            )}
+          </ul>
         </Panel>
       </div>
     </>
+  )
+}
+
+const lines = (text: string) =>
+  text
+    .split("\n")
+    .map((l) => l.replace(/^[-•*]\s*/, "").trim())
+    .filter(Boolean)
+
+/** Người ghi âm sửa biên bản nháp của mình: tóm tắt, quyết định, vấn đề còn mở. */
+function MinutesEditor({ meetingId, minutes, onDone }: { meetingId: string; minutes: LiveMinutes; onDone: () => void }) {
+  const { updateMinutes } = useWorkspace()
+  const [summary, setSummary] = useState(minutes.summary)
+  const [decisions, setDecisions] = useState(minutes.decisions.join("\n"))
+  const [openIssues, setOpenIssues] = useState(minutes.openIssues.join("\n"))
+  const [saving, setSaving] = useState(false)
+
+  const save = async () => {
+    setSaving(true)
+    const ok = await updateMinutes(meetingId, {
+      summary: summary.trim(),
+      decisions: lines(decisions),
+      openIssues: lines(openIssues),
+    })
+    setSaving(false)
+    if (ok) {
+      toast.success("Đã lưu biên bản")
+      onDone()
+    }
+  }
+
+  const field = "flex flex-col gap-1.5 text-[13px] font-semibold"
+  return (
+    <form
+      className="flex max-w-190 flex-col gap-4 px-4.5 py-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <label className={field}>
+        Tóm tắt
+        <Textarea value={summary} onChange={(e) => setSummary(e.target.value)} rows={5} className="font-normal" />
+      </label>
+      <label className={field}>
+        Quyết định <span className="font-normal text-muted-foreground">mỗi dòng một quyết định</span>
+        <Textarea value={decisions} onChange={(e) => setDecisions(e.target.value)} rows={4} className="font-normal" />
+      </label>
+      <label className={field}>
+        Vấn đề còn mở <span className="font-normal text-muted-foreground">mỗi dòng một vấn đề</span>
+        <Textarea value={openIssues} onChange={(e) => setOpenIssues(e.target.value)} rows={4} className="font-normal" />
+      </label>
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="outline" disabled={saving} onClick={onDone}>
+          Huỷ
+        </Button>
+        <Button type="submit" disabled={saving}>
+          {saving ? "Đang lưu…" : "Lưu biên bản"}
+        </Button>
+      </div>
+    </form>
   )
 }
 

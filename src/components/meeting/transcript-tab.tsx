@@ -6,6 +6,7 @@ import { toast } from "sonner"
 import { cn } from "cn"
 
 import { RecordActions, canRecord } from "@/components/meeting/record-actions"
+import { RecordPicker } from "@/components/meeting/record-picker"
 import { useUi } from "@/components/providers/ui-store"
 import { ProcessingChecklist, stageOf } from "@/components/meeting/processing-progress"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -52,7 +53,7 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
           {meeting.phase === "bot_scheduled" && access.canManageMeeting(meeting) && (
             <Button onClick={() => openDialog({ kind: "bot" })}>Cấu hình bot</Button>
           )}
-          {canRecord(meeting, access.canCreateMeeting) && <RecordActions meeting={meeting} />}
+          {canRecord(meeting, access) && <RecordActions meeting={meeting} />}
         </EmptyState>
       </Panel>
     )
@@ -93,10 +94,26 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
 }
 
 function TranscriptView({ meeting }: { meeting: Meeting }) {
-  const { access, transcripts, tasks, assignSpeaker, reanalyze } = useWorkspace()
+  const { access, records, transcripts, tasks, assignSpeaker, reanalyze } = useWorkspace()
   const segments = useMemo(() => transcripts[meeting.id] ?? [], [transcripts, meeting.id])
   const [query, setQuery] = useState("")
-  const canEdit = access.canEditTranscript(meeting)
+  const rec = records[meeting.id]
+  const canEdit = !!rec?.can.editTranscript
+
+  // Bản ghi của người khác chưa duyệt thì không xem được (chỉ người ghi và PM).
+  if (rec && !rec.list.length) {
+    return (
+      <Panel>
+        <EmptyState
+          icon={Mic}
+          title="Chưa có transcript bạn xem được"
+          description="Mỗi người ghi âm có transcript riêng, chỉ người ghi và PM xem được cho tới khi biên bản được duyệt. Transcript của thư ký cuộc họp thì ai tham dự cũng xem được."
+        >
+          {canRecord(meeting, access) && <RecordActions meeting={meeting} />}
+        </EmptyState>
+      </Panel>
+    )
+  }
 
   const relatedTasks = (label: string) => {
     const stamps = new Set(segments.filter((s) => s.speaker === label).map((s) => s.at))
@@ -113,151 +130,158 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
   const multilingual = new Set(segments.map((s) => s.language).filter(Boolean)).size > 1
 
   return (
-    <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-      <Panel>
-        <div className="border-b px-4.5 py-2.5">
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm trong transcript…" aria-label="Tìm trong transcript" />
-        </div>
-        <ol>
-          {segments.map((s, i) =>
-            matchesSearch(query, s.text, isPerson(s.speaker) ? people[s.speaker].name : s.speaker) ? (
-              <li
-                key={`${s.at}-${i}`}
-                className={cn(
-                  "grid gap-1 border-t px-4.5 py-3.25 first:border-t-0 sm:grid-cols-[110px_1fr] sm:gap-3",
-                  s.tag === "task" && "bg-primary-soft"
-                )}
-              >
-                <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
-                  <span className={cn(!isPerson(s.speaker) && "text-ai")}>
-                    {isPerson(s.speaker) ? people[s.speaker].name : s.speaker}
-                    {s.identityStatus === "suggested" && (
-                      <span className="block text-[11px] font-medium whitespace-nowrap text-ai" title="Gợi ý theo giọng đã đăng ký, chưa xác nhận">
-                        gợi ý theo giọng
+    <>
+      <RecordPicker meeting={meeting} />
+      <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <Panel>
+          <div className="border-b px-4.5 py-2.5">
+            <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm trong transcript…" aria-label="Tìm trong transcript" />
+          </div>
+          <ol>
+            {segments.map((s, i) =>
+              matchesSearch(query, s.text, isPerson(s.speaker) ? people[s.speaker].name : s.speaker) ? (
+                <li
+                  key={`${s.at}-${i}`}
+                  className={cn(
+                    "grid gap-1 border-t px-4.5 py-3.25 first:border-t-0 sm:grid-cols-[110px_1fr] sm:gap-3",
+                    s.tag === "task" && "bg-primary-soft"
+                  )}
+                >
+                  <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
+                    <span className={cn(!isPerson(s.speaker) && "text-ai")}>
+                      {isPerson(s.speaker) ? people[s.speaker].name : s.speaker}
+                      {s.identityStatus === "suggested" && (
+                        <span className="block text-[11px] font-medium whitespace-nowrap text-ai" title="Gợi ý theo giọng đã đăng ký, chưa xác nhận">
+                          gợi ý theo giọng
+                        </span>
+                      )}
+                    </span>
+                    <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
+                    {multilingual && s.language && (
+                      <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(s.language)}>
+                        {s.language}
                       </span>
                     )}
-                  </span>
-                  <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
-                  {multilingual && s.language && (
-                    <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(s.language)}>
-                      {s.language}
-                    </span>
-                  )}
-                </div>
-                <p className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  {s.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{s.text}</mark> : s.text}
-                  {s.tag && s.tag !== "unclear" && tagBadge[s.tag]}
-                  {s.overlapping && (
-                    <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
-                      Nói chồng · nên nghe lại
-                    </Badge>
-                  )}
-                </p>
-              </li>
-            ) : null
-          )}
-        </ol>
-      </Panel>
+                  </div>
+                  <p className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    {s.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{s.text}</mark> : s.text}
+                    {s.tag && s.tag !== "unclear" && tagBadge[s.tag]}
+                    {s.overlapping && (
+                      <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
+                        Nói chồng · nên nghe lại
+                      </Badge>
+                    )}
+                  </p>
+                </li>
+              ) : null
+            )}
+          </ol>
+        </Panel>
 
-      <Panel>
-        <PanelHeader title="Người nói" count={speakers.length} />
-        <ul className="divide-y">
-          {speakers.map((sp) => (
-            <li key={sp} className="flex items-center gap-2.5 px-4.5 py-2.75">
-              {isPerson(sp) ? (
-                <PersonAvatar id={sp} />
-              ) : (
-                <span className="grid size-7 place-items-center rounded-full bg-muted text-[11.5px] font-bold text-muted-foreground">?</span>
-              )}
-              <div className="min-w-0 flex-1 font-semibold">
-                {isPerson(sp) ? people[sp].name : sp}
-                {!isPerson(sp) && canEdit && (
-                  <NativeSelect
-                    className="mt-1 w-full"
-                    defaultValue=""
-                    aria-label={`Gắn ${sp}`}
-                    onChange={(e) => {
-                      const value = e.target.value
-                      if (!value) return
-                      if (value === "keep") {
-                        toast("Giữ “Chưa xác định”")
-                        return
-                      }
-                      const affected = relatedTasks(sp)
-                      assignSpeaker(meeting.id, sp, value)
-                      toast.success(`Đã gắn ${sp} là ${people[value].name}`, {
-                        description: affected
-                          ? `${affected} task trích đoạn của người nói này được đánh dấu cần rà soát.`
-                          : "Không có task nào trích đoạn của người nói này.",
-                      })
-                    }}
-                  >
-                    <option value="">Chọn người tham dự</option>
-                    {meeting.participants.map((p) => (
-                      <option key={p.userId} value={p.userId}>
-                        {people[p.userId]?.name ?? p.userId}
-                      </option>
-                    ))}
-                    <option value="keep">Giữ “Chưa xác định”</option>
-                  </NativeSelect>
+        <Panel>
+          <PanelHeader title="Người nói" count={speakers.length} />
+          <ul className="divide-y">
+            {speakers.map((sp) => (
+              <li key={sp} className="flex items-center gap-2.5 px-4.5 py-2.75">
+                {isPerson(sp) ? (
+                  <PersonAvatar id={sp} />
+                ) : (
+                  <span className="grid size-7 place-items-center rounded-full bg-muted text-[11.5px] font-bold text-muted-foreground">?</span>
                 )}
-              </div>
-              {isPerson(sp) && suggestion(sp) === null && (
-                <Badge variant="ok">
-                  <Check /> Đã xác nhận
-                </Badge>
-              )}
-              {isPerson(sp) && suggestion(sp) !== null && (
-                <div className="flex flex-col items-end gap-1">
-                  <Badge variant="ai" title="Giọng người nói này giống vân giọng đã đăng ký của người được gợi ý">
-                    Gợi ý theo giọng · {suggestion(sp)}%
-                  </Badge>
-                  {canEdit && (
-                    <div className="flex gap-1">
-                      <Button
-                        variant="soft"
-                        size="sm"
-                        onClick={() => {
-                          assignSpeaker(meeting.id, sp, sp)
-                          toast.success(`Đã xác nhận ${people[sp].name}`)
-                        }}
-                      >
-                        <Check /> Đúng
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          assignSpeaker(meeting.id, sp, null)
-                          toast("Đã bỏ gợi ý", { description: "Chọn lại người cho người nói này ở danh sách." })
-                        }}
-                      >
-                        Không phải
-                      </Button>
-                    </div>
+                <div className="min-w-0 flex-1 font-semibold">
+                  {isPerson(sp) ? people[sp].name : sp}
+                  {!isPerson(sp) && canEdit && (
+                    <NativeSelect
+                      className="mt-1 w-full"
+                      defaultValue=""
+                      aria-label={`Gắn ${sp}`}
+                      onChange={(e) => {
+                        const value = e.target.value
+                        if (!value) return
+                        if (value === "keep") {
+                          toast("Giữ “Chưa xác định”")
+                          return
+                        }
+                        const affected = relatedTasks(sp)
+                        assignSpeaker(meeting.id, sp, value)
+                        toast.success(`Đã gắn ${sp} là ${people[value].name}`, {
+                          description: affected
+                            ? `${affected} task trích đoạn của người nói này được đánh dấu cần rà soát.`
+                            : "Không có task nào trích đoạn của người nói này.",
+                        })
+                      }}
+                    >
+                      <option value="">Chọn người tham dự</option>
+                      {meeting.participants.map((p) => (
+                        <option key={p.userId} value={p.userId}>
+                          {people[p.userId]?.name ?? p.userId}
+                        </option>
+                      ))}
+                      <option value="keep">Giữ “Chưa xác định”</option>
+                    </NativeSelect>
                   )}
                 </div>
-              )}
-            </li>
-          ))}
-        </ul>
-        {canEdit ? (
-          <div className="flex flex-wrap gap-1.5 border-t px-4.5 py-3">
-            <Button
-              variant="soft"
-              size="sm"
-              onClick={() => {
-                reanalyze(meeting.id)
-                toast("Đang phân tích lại", { description: "Biên bản nháp và đề xuất mới sẽ dùng tên người nói đã gán." })
-              }}
-            >
-              Phân tích lại
-            </Button>
-          </div>
-        ) : (
-          <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">Chỉ PM hoặc người tạo cuộc họp được gắn tên người nói.</p>
-        )}
-      </Panel>
-    </div>
+                {isPerson(sp) && suggestion(sp) === null && (
+                  <Badge variant="ok">
+                    <Check /> Đã xác nhận
+                  </Badge>
+                )}
+                {isPerson(sp) && suggestion(sp) !== null && (
+                  <div className="flex flex-col items-end gap-1">
+                    <Badge variant="ai" title="Giọng người nói này giống vân giọng đã đăng ký của người được gợi ý">
+                      Gợi ý theo giọng · {suggestion(sp)}%
+                    </Badge>
+                    {canEdit && (
+                      <div className="flex gap-1">
+                        <Button
+                          variant="soft"
+                          size="sm"
+                          onClick={() => {
+                            assignSpeaker(meeting.id, sp, sp)
+                            toast.success(`Đã xác nhận ${people[sp].name}`)
+                          }}
+                        >
+                          <Check /> Đúng
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            assignSpeaker(meeting.id, sp, null)
+                            toast("Đã bỏ gợi ý", { description: "Chọn lại người cho người nói này ở danh sách." })
+                          }}
+                        >
+                          Không phải
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+          {canEdit && rec?.can.reanalyze ? (
+            <div className="flex flex-wrap gap-1.5 border-t px-4.5 py-3">
+              <Button
+                variant="soft"
+                size="sm"
+                onClick={() => {
+                  reanalyze(meeting.id)
+                  toast("Đang phân tích lại", { description: "Biên bản nháp và đề xuất mới sẽ dùng tên người nói đã gán." })
+                }}
+              >
+                Phân tích lại
+              </Button>
+            </div>
+          ) : (
+            !canEdit && (
+              <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">
+                Chỉ người ghi bản này hoặc PM được gắn tên người nói.
+              </p>
+            )
+          )}
+        </Panel>
+      </div>
+    </>
   )
 }
