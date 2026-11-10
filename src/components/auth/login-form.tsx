@@ -7,9 +7,10 @@ import { toast } from "sonner"
 import { cn } from "cn"
 
 import { AuthCard } from "@/components/auth/auth-card"
+import { GoogleButton, OrDivider, useGoogleClientId } from "@/components/auth/google-button"
 import { Button } from "@/components/ui/button"
 import { ApiError, clearSession } from "@/lib/api/client"
-import { signIn as apiSignIn } from "@/lib/api/live"
+import { signIn as apiSignIn, signInWithGoogle } from "@/lib/api/live"
 import { HOME } from "@/lib/navigation"
 import { writeRoleCookie } from "@/lib/session"
 
@@ -29,13 +30,35 @@ function loginErrorOf(err: unknown) {
   return err instanceof Error ? err.message : String(err)
 }
 
-export function LoginForm() {
+export function LoginForm({ invite }: { invite?: string }) {
   const router = useRouter()
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
   const [show, setShow] = useState(false)
   const [error, setError] = useState<{ message: string; fields: boolean } | null>(null)
+  const googleClientId = useGoogleClientId()
+
+  const done = (session: { workspaceName: string }) => {
+    toast.success("Đã đăng nhập", { description: session.workspaceName })
+    router.push(HOME)
+  }
+
+  /** Đăng nhập Google: lỗi từ backend đã là câu tiếng Việt dễ hiểu. */
+  const google = async (credential: string) => {
+    setError(null)
+    setPending(true)
+    try {
+      const { session, role } = await signInWithGoogle(credential, invite)
+      writeRoleCookie(role)
+      done(session)
+    } catch (err) {
+      clearSession()
+      setError({ message: err instanceof TypeError ? loginErrorOf(err) : err instanceof Error ? err.message : String(err), fields: false })
+    } finally {
+      setPending(false)
+    }
+  }
 
   /** Đăng nhập thật vào core-service. */
   const signIn = async () => {
@@ -43,10 +66,9 @@ export function LoginForm() {
     setError(null)
     setPending(true)
     try {
-      const { session, role: realRole } = await apiSignIn(email.trim(), password)
+      const { session, role: realRole } = await apiSignIn(email.trim(), password, invite)
       writeRoleCookie(realRole)
-      toast.success("Đã đăng nhập", { description: session.workspaceName })
-      router.push(HOME)
+      done(session)
     } catch (err) {
       clearSession()
       setError({ message: loginErrorOf(err), fields: err instanceof ApiError && err.status === 401 })
@@ -57,14 +79,21 @@ export function LoginForm() {
 
   return (
     <AuthCard
-      eyebrow="Chào mừng trở lại"
+      eyebrow={invite ? "Nhận lời mời" : "Chào mừng trở lại"}
       title="Đăng nhập"
       active="login"
+      query={invite ? `?invite=${encodeURIComponent(invite)}` : ""}
       onSubmit={(e) => {
         e.preventDefault()
         signIn()
       }}
     >
+      {googleClientId && (
+        <>
+          <GoogleButton clientId={googleClientId} onCredential={google} />
+          <OrDivider />
+        </>
+      )}
       <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
         Tên đăng nhập hoặc Email
         <span className={cn(iconFieldClass, error?.fields && invalidFieldClass)}>

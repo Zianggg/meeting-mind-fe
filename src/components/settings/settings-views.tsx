@@ -118,7 +118,7 @@ export function MembersSettings() {
   )
   return (
     <>
-      <PageHeader title="Thành viên & quyền" actions={<Button onClick={() => openDialog({ kind: "invite" })}>+ Thêm thành viên</Button>} />
+      <PageHeader title="Thành viên & quyền" actions={<Button onClick={() => openDialog({ kind: "invite" })}>+ Mời thành viên</Button>} />
       <Toolbar>
         <Input className="max-w-65" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm thành viên…" aria-label="Tìm thành viên" />
         <NativeSelect value={role} onChange={(e) => setRole(e.target.value)} aria-label="Quyền">

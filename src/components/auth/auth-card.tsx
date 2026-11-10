@@ -7,12 +7,15 @@ export function AuthCard({
   eyebrow,
   title,
   active,
+  query = "",
   children,
   ...props
 }: {
   eyebrow: string
   title: string
   active: "login" | "register"
+  /** Giữ tham số (vd. lời mời) khi chuyển giữa hai form. */
+  query?: string
   children: React.ReactNode
 } & Omit<React.ComponentProps<"form">, "title">) {
   return (
@@ -31,7 +34,7 @@ export function AuthCard({
         ).map(([key, label, href]) => (
           <Link
             key={key}
-            href={href}
+            href={`${href}${query}`}
             aria-current={active === key ? "page" : undefined}
             className={cn(
               "flex h-8.5 flex-1 items-center justify-center rounded-lg text-[13px] font-semibold text-muted-foreground",

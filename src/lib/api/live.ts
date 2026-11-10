@@ -58,16 +58,38 @@ const workspaceId = () => getSession()?.workspaceId ?? ""
 
 type Workspace = { _id: string; name: string; role: WorkspaceRole }
 
+type Tokens = { accessToken: string; refreshToken: string }
+
 /**
- * Đăng nhập rồi chọn workspace đầu tiên mình là thành viên. Trả về vai trò
- * giao diện để dựng menu: Owner/Admin → admin, là PM ở ít nhất một dự án → pm.
+ * Đăng nhập rồi chọn workspace (vừa nhận lời mời nếu có, không thì workspace
+ * đầu tiên). Có `invite` thì nhận lời mời ngay sau khi có token. Trả về vai
+ * trò giao diện để dựng menu: Owner/Admin → admin, là PM ở ít nhất một dự án → pm.
  */
-export async function signIn(username: string, password: string): Promise<{ session: Session; role: UiRole }> {
-  const tokens = await api<{ accessToken: string; refreshToken: string }>("/auth/login", {
+export async function signIn(username: string, password: string, invite?: string): Promise<{ session: Session; role: UiRole }> {
+  const tokens = await api<Tokens>("/auth/login", {
     method: "POST",
     body: { username, password, platform: "Web" },
     anonymous: true,
   })
+  return finishSignIn(tokens, username, invite)
+}
+
+/** Đăng nhập bằng ID token Google; tài khoản mới được tạo kèm workspace riêng, hoặc vào workspace được mời. */
+export async function signInWithGoogle(credential: string, invite?: string) {
+  const res = await api<Tokens & { workspaceId?: string }>("/auth/google", {
+    method: "POST",
+    body: { credential, inviteToken: invite, platform: "Web" },
+    anonymous: true,
+  })
+  return finishSignIn(res, "", undefined, res.workspaceId)
+}
+
+async function finishSignIn(
+  tokens: Tokens,
+  username: string,
+  invite?: string,
+  preferWorkspaceId?: string
+): Promise<{ session: Session; role: UiRole }> {
   // Lưu token trước để các lời gọi sau có Authorization.
   const draft: Session = {
     ...tokens,
@@ -79,11 +101,13 @@ export async function signIn(username: string, password: string): Promise<{ sess
   }
   saveSession(draft)
 
+  const joined = invite ? await acceptInvite(invite) : null
   const [me, workspaces] = await Promise.all([
     api<{ _id: string; username: string; fullname?: string; email?: string }>("/user/me"),
     api<Workspace[]>("/me/workspaces"),
   ])
-  const workspace = workspaces[0]
+  const prefer = joined?.workspaceId ?? preferWorkspaceId
+  const workspace = workspaces.find((w) => w._id === prefer) ?? workspaces[0]
   if (!workspace) throw new Error("Tài khoản chưa thuộc workspace nào")
 
   const session: Session = {
@@ -118,8 +142,34 @@ const slugOf = (name: string) =>
     .replace(/^-|-$/g, "")
     .slice(0, 40) || "workspace"
 
-/** Tạo tài khoản, đăng nhập, rồi tạo workspace mà mình là chủ sở hữu. */
-export async function register(input: { fullname: string; email: string; password: string; workspace: string }) {
+/** Đăng ký: cách đăng nhập máy chủ đang bật. */
+export const authProviders = () =>
+  api<{ google: string | null; inviteByEmail: boolean }>("/auth/providers", { anonymous: true })
+
+export type InviteInfo = { workspaceName: string; inviterName: string; email: string; role: WorkspaceRole }
+
+/** Ai mời, vào workspace nào; dùng được trước khi đăng nhập. */
+export const describeInvite = (token: string) =>
+  api<InviteInfo>("/auth/invite", { query: { token }, anonymous: true })
+
+/** Đang đăng nhập sẵn: nhận lời mời rồi chuyển sang workspace được mời. */
+export async function acceptInviteAndSwitch(token: string) {
+  const session = getSession()
+  if (!session) throw new Error("Chưa đăng nhập")
+  return finishSignIn({ accessToken: session.accessToken, refreshToken: session.refreshToken }, session.username, token)
+}
+
+export const acceptInvite = (token: string) =>
+  api<{ workspaceId: string; workspaceName: string; role: WorkspaceRole }>("/workflow/invites/accept", {
+    method: "POST",
+    body: { token },
+  })
+
+/**
+ * Tạo tài khoản rồi đăng nhập. Có lời mời thì vào workspace được mời; không
+ * thì tạo workspace mà mình là chủ sở hữu.
+ */
+export async function register(input: { fullname: string; email: string; password: string; workspace: string }, invite?: string) {
   await api("/auth/register", {
     method: "POST",
     body: { username: input.email, email: input.email, fullname: input.fullname, password: input.password },
@@ -130,6 +180,7 @@ export async function register(input: { fullname: string; email: string; passwor
     body: { username: input.email.trim().toLowerCase(), password: input.password, platform: "Web" },
     anonymous: true,
   })
+  if (invite) return finishSignIn(tokens, input.email.trim().toLowerCase(), invite)
   saveSession({ ...tokens, userId: "", username: input.email, workspaceId: "", workspaceName: "", workspaceRole: "OWNER" })
   const name = input.workspace.trim() || `Workspace của ${input.fullname.trim()}`
   await api("/workspace", {
@@ -407,8 +458,12 @@ export function createProject(input: { name: string; description?: string }) {
   })
 }
 
+/** Người đã có tài khoản được thêm ngay; email chưa có tài khoản thì nhận mail mời (`invited`). */
 export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>
-  api("/workflow/members/invite", { method: "POST", body: { workspaceId: workspaceId(), identifier, role } })
+  api<{ invited?: boolean; email?: string }>("/workflow/members/invite", {
+    method: "POST",
+    body: { workspaceId: workspaceId(), identifier, role },
+  })
 
 /* ---------- Bot ghi âm Google Meet ---------- */
 
