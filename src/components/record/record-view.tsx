@@ -268,6 +268,13 @@ export function RecordView() {
               <Button variant="ghost" size="sm" onClick={() => rec.setSpeaker(rec.addGuest())}>
                 <Plus /> Người nói
               </Button>
+              <label
+                className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
+                title="Nhận người nói theo giọng từng câu: khớp người đã đăng ký giọng thì ra tên, không thì gộp thành Người nói 1, 2… Sửa tay một câu thì các câu sau học theo."
+              >
+                <Switch checked={rec.autoSpeaker} onCheckedChange={rec.setAutoSpeaker} aria-label="Tự nhận người nói" />
+                Tự nhận người nói
+              </label>
               {isGuest(rec.speaker) &&
                 (renaming === rec.speaker ? (
                   <form
@@ -321,16 +328,21 @@ export function RecordView() {
             ) : rec.lines.length === 0 && !rec.interim && phase !== "recording" ? (
               <EmptyState
                 title="Bấm ghi âm để bắt đầu phiên âm"
-                description="Chọn người đang nói ở trên để gắn tên cho từng câu; người chưa rõ là “Người nói 1, 2…”, đặt tên được. Bấm vào tên ở một câu để sửa."
+                description="Bật “Tự nhận người nói” thì mỗi câu được gắn người theo giọng; tắt thì chọn người đang nói ở trên. Người chưa rõ là “Người nói 1, 2…”, đặt tên được. Bấm vào tên ở một câu để sửa."
                 className="py-6"
               />
             ) : (
               <>
                 {rec.lines.map((l, i) => (
-                  <div key={i} className="flex animate-rise items-start gap-2.5">
+                  <div key={l.id} className="flex animate-rise items-start gap-2.5">
                     <DropdownMenu>
-                      <DropdownMenuTrigger className="rounded-full" aria-label="Đổi người nói">
+                      <DropdownMenuTrigger
+                        className="flex shrink-0 flex-col items-start rounded-full"
+                        aria-label="Đổi người nói"
+                        title={l.auto ? "Nhận theo giọng, bấm để sửa" : undefined}
+                      >
                         <SpeakerChip id={l.speakerId} guests={rec.guests} />
+                        {l.auto && <span className="mt-0.5 pl-1 text-[10.5px] font-medium text-ai">theo giọng</span>}
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="start" className="min-w-44">
                         <DropdownMenuLabel>Người nói</DropdownMenuLabel>

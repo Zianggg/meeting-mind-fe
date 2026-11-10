@@ -489,6 +489,20 @@ export async function uploadRecording(file: File, meetingId: string) {
   return meetingId
 }
 
+/**
+ * Ai đang nói trong một câu ghi trực tiếp: vân giọng của câu (để gộp các câu
+ * cùng người) và người tham dự có giọng đã xác nhận khớp nhất.
+ */
+export async function identifyLiveSpeaker(meetingId: string, wav: Blob) {
+  const form = new FormData()
+  form.append("audio", wav, "cau-noi.wav")
+  const res = await api<{ embedding: number[] | null; match: { userId: string; score: number } | null }>(
+    "/meeting-processing/live-speaker",
+    { method: "POST", body: form, meetingId }
+  )
+  return { embedding: res.embedding, matchedUser: res.match ? toUiUser(res.match.userId) : null }
+}
+
 /* ---------- Biên bản ---------- */
 
 /** Bước chuyển trạng thái biên bản → route nghiệp vụ tương ứng. */

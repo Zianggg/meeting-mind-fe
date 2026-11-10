@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import * as live from "@/lib/api/live"
 import { ME } from "@/lib/data/people"
+import { AudioTail, encodeWav, pickSpeaker } from "@/lib/live-speaker"
 import type { Meeting, NoteType } from "@/lib/data/types"
 import { hhmmss } from "@/lib/format"
 
@@ -24,11 +25,12 @@ export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "upload
 type Session = { meetingId: string; title: string; deviceId: string; micLabel: string }
 export type SessionNote = { type: NoteType; body: string; at: string }
 /**
- * Nhận dạng của trình duyệt không biết ai nói: người ghi chọn người đang nói.
- * `speakerId` là id thành viên, hoặc khoá "Người nói N" (GUEST_PREFIX) khi
- * chưa xác định được — đặt tên lại được.
+ * Nhận dạng của trình duyệt không biết ai nói: mỗi câu gắn người đang chọn,
+ * rồi (nếu bật tự nhận) đổi theo vân giọng của câu. `speakerId` là id thành
+ * viên, hoặc khoá "Người nói N" (GUEST_PREFIX) — đặt tên lại được.
+ * `auto`: người nói do hệ thống nhận theo giọng, chưa ai sửa.
  */
-export type LiveLine = { text: string; at: string; speakerId: string }
+export type LiveLine = { id: number; text: string; at: string; speakerId: string; auto?: boolean }
 export type GuestSpeaker = { key: string; name: string }
 /** Cuộc họp vừa bấm kết thúc: hộp "Đang hoàn tất cuộc họp" theo dõi đến khi có biên bản. */
 export type Finishing = { meetingId: string; title: string; seconds: number; notes: number }
@@ -84,6 +86,24 @@ function useRecordingState() {
   const [speaker, setSpeakerState] = useState(guestNo(1).key)
   // Câu mới gắn người đang nói lúc câu đó xong, đọc trong onresult nên cần ref.
   const speakerRef = useRef(guestNo(1).key)
+  // Tự nhận người nói theo giọng (mặc định bật).
+  const [autoSpeaker, setAutoSpeakerState] = useState(true)
+  const autoRef = useRef(true)
+  const tailRef = useRef<AudioTail | null>(null)
+  const linesRef = useRef<LiveLine[]>([])
+  const guestsRef = useRef<GuestSpeaker[]>([guestNo(1)])
+  const vectorsRef = useRef(new Map<number, number[]>())
+  const lineSeqRef = useRef(0)
+  const utteranceStartRef = useRef<number | null>(null)
+  // Nhận người nói lần lượt theo thứ tự câu: câu sau so với các câu trước.
+  const queueRef = useRef<Promise<void>>(Promise.resolve())
+  const sessionRef = useRef<Session | null>(null)
+  useEffect(() => {
+    linesRef.current = lines
+  }, [lines])
+  useEffect(() => {
+    sessionRef.current = session
+  }, [session])
 
   const recorderRef = useRef<MediaRecorder | null>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -111,6 +131,48 @@ function useRecordingState() {
     return () => window.removeEventListener("beforeunload", warn)
   }, [phase])
 
+  /** Thêm "Người nói N" mới, trả về khoá. */
+  const newGuest = useCallback(() => {
+    const next = guestNo(guestsRef.current.length + 1)
+    guestsRef.current = [...guestsRef.current, next]
+    setGuests(guestsRef.current)
+    return next.key
+  }, [])
+
+  /**
+   * Nhận người nói của một câu theo vân giọng (xem lib/live-speaker.ts). Lỗi
+   * mạng hay câu quá ngắn thì giữ người đang chọn, không báo lỗi giữa cuộc họp.
+   */
+  const identify = useCallback(
+    (lineId: number, pcm: Float32Array) => {
+      const meetingId = sessionRef.current?.meetingId
+      // Dưới ~0,8 giây âm thanh thì không đủ để nhận giọng.
+      if (!meetingId || pcm.length < 12800) return
+      const wav = encodeWav(pcm)
+      queueRef.current = queueRef.current.then(async () => {
+        try {
+          const { embedding, matchedUser } = await live.identifyLiveSpeaker(meetingId, wav)
+          if (!embedding || sessionRef.current?.meetingId !== meetingId) return
+          const known = linesRef.current
+            .filter((l) => l.id !== lineId && vectorsRef.current.has(l.id))
+            .map((l) => ({ speakerId: l.speakerId, vector: vectorsRef.current.get(l.id)! }))
+          vectorsRef.current.set(lineId, embedding)
+          const pick = pickSpeaker(embedding, known, matchedUser)
+          const speakerId = pick.newSpeaker ? newGuest() : pick.speakerId
+          if (!speakerId) return
+          linesRef.current = linesRef.current.map((l) => (l.id === lineId ? { ...l, speakerId, auto: true } : l))
+          setLines((l) => l.map((x) => (x.id === lineId ? { ...x, speakerId, auto: true } : x)))
+          // Câu ngắn kế tiếp (không nhận được giọng) theo người vừa nói.
+          speakerRef.current = speakerId
+          setSpeakerState(speakerId)
+        } catch {
+          // Bỏ qua: vẫn gắn người đang chọn, người ghi sửa tay được.
+        }
+      })
+    },
+    [newGuest]
+  )
+
   // Phiên âm trực tiếp: chỉ chạy khi đang ghi. Trình duyệt tự dừng nhận dạng sau
   // một lúc im lặng nên cần khởi động lại; bản chính thức vẫn do Whisper làm sau.
   useEffect(() => {
@@ -127,8 +189,17 @@ function useRecordingState() {
         const r = e.results[i]
         const text = r[0].transcript.trim()
         if (!text) continue
-        if (r.isFinal) setLines((l) => [...l, { text, at: hhmmss(elapsedSeconds()), speakerId: speakerRef.current }])
-        else pending += `${text} `
+        if (r.isFinal) {
+          const line = { id: ++lineSeqRef.current, text, at: hhmmss(elapsedSeconds()), speakerId: speakerRef.current }
+          setLines((l) => [...l, line])
+          const tail = tailRef.current
+          if (autoRef.current && tail) identify(line.id, tail.utterance(utteranceStartRef.current))
+          utteranceStartRef.current = null
+        } else {
+          // Câu mới bắt đầu: ghi mốc để lát cắt đúng đoạn âm thanh của câu.
+          if (utteranceStartRef.current === null) utteranceStartRef.current = tailRef.current?.now() ?? null
+          pending += `${text} `
+        }
       }
       setInterim(pending.trim())
     }
@@ -148,9 +219,11 @@ function useRecordingState() {
       recognition.abort()
       setInterim("")
     }
-  }, [liveTranscript, phase])
+  }, [liveTranscript, phase, identify])
 
   const releaseMic = () => {
+    tailRef.current?.close()
+    tailRef.current = null
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     setStream(null)
@@ -169,7 +242,10 @@ function useRecordingState() {
     setInterim("")
     speakerRef.current = guestNo(1).key
     setSpeakerState(guestNo(1).key)
-    setGuests([guestNo(1)])
+    guestsRef.current = [guestNo(1)]
+    setGuests(guestsRef.current)
+    vectorsRef.current.clear()
+    utteranceStartRef.current = null
     setSession(null)
     setPhase("idle")
   }, [])
@@ -218,7 +294,9 @@ function useRecordingState() {
         setSession({ meetingId: meeting.id, title: meeting.title, deviceId, micLabel })
         setNotes([])
         setLines([])
-        setGuests([guestNo(1)])
+        guestsRef.current = [guestNo(1)]
+        setGuests(guestsRef.current)
+        vectorsRef.current.clear()
         speakerRef.current = guestNo(1).key
         setSpeakerState(guestNo(1).key)
         setSeconds(0)
@@ -246,6 +324,12 @@ function useRecordingState() {
         }
         // Mỗi 5 giây lấy một khúc: trình duyệt treo giữa chừng vẫn còn phần đã ghi.
         recorder.start(5000)
+        try {
+          tailRef.current = new AudioTail(media)
+        } catch {
+          // Không mở được AudioContext: vẫn ghi âm bình thường, chỉ không tự nhận người nói.
+          tailRef.current = null
+        }
         streamRef.current = media
         recorderRef.current = recorder
         elapsedRef.current = 0
@@ -262,16 +346,25 @@ function useRecordingState() {
         if (recorder.state === "recording") {
           elapsedRef.current += Date.now() - resumedAtRef.current
           recorder.pause()
+          if (tailRef.current) tailRef.current.paused = true
           setSeconds(Math.floor(elapsedRef.current / 1000))
           setPhase("paused")
         } else if (recorder.state === "paused") {
           recorder.resume()
+          if (tailRef.current) tailRef.current.paused = false
           resumedAtRef.current = Date.now()
           setPhase("recording")
         }
       },
 
       setLiveTranscript,
+      autoSpeaker,
+
+      /** Bật/tắt tự nhận người nói theo giọng. */
+      setAutoSpeaker(on: boolean) {
+        autoRef.current = on
+        setAutoSpeakerState(on)
+      },
 
       /** Người đang nói: các câu phiên âm trực tiếp sau đó gắn người này. */
       setSpeaker(id: string) {
@@ -281,21 +374,22 @@ function useRecordingState() {
 
       /** Sửa người nói của một câu đã phiên âm. */
       setLineSpeaker(index: number, id: string) {
-        setLines((l) => l.map((line, i) => (i === index ? { ...line, speakerId: id } : line)))
+        // Sửa tay cũng dạy lại: vân giọng câu này tính cho người vừa chọn.
+        linesRef.current = linesRef.current.map((line, i) => (i === index ? { ...line, speakerId: id, auto: false } : line))
+        setLines((l) => l.map((line, i) => (i === index ? { ...line, speakerId: id, auto: false } : line)))
       },
 
       /** Thêm "Người nói N" khi có người chưa xác định; trả về khoá để gắn ngay. */
       addGuest() {
-        const next = guestNo(guests.length + 1)
-        setGuests((g) => [...g, next])
-        return next.key
+        return newGuest()
       },
 
       /** Đặt tên cho "Người nói N": mọi câu của người đó đổi theo. */
       renameGuest(key: string, name: string) {
         const trimmed = name.trim()
         if (!trimmed) return
-        setGuests((g) => g.map((x) => (x.key === key ? { ...x, name: trimmed } : x)))
+        guestsRef.current = guestsRef.current.map((x) => (x.key === key ? { ...x, name: trimmed } : x))
+        setGuests(guestsRef.current)
       },
 
       /** Ghi chú cá nhân tại mốc đang ghi, lưu ngay vào cuộc họp (không chờ tải bản ghi). */
@@ -355,7 +449,7 @@ function useRecordingState() {
         reset()
       },
     }),
-    [phase, session, seconds, error, stream, notes, liveTranscript, lines, interim, speaker, guests, finishing, upload, reset, addNotes]
+    [phase, session, seconds, error, stream, notes, liveTranscript, autoSpeaker, lines, interim, speaker, guests, finishing, upload, reset, addNotes, newGuest]
   )
 }
 
