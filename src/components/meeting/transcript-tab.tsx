@@ -104,6 +104,11 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
   }
 
   const speakers = [...new Set(segments.map((s) => s.speaker))]
+  // Tên gợi ý theo giọng (chưa ai xác nhận) kèm độ giống của người nói đó.
+  const suggestion = (speaker: string) => {
+    const seg = segments.find((s) => s.speaker === speaker && s.identityStatus === "suggested")
+    return seg ? Math.round((seg.identityScore ?? 0) * 100) : null
+  }
   // Chỉ gắn nhãn ngôn ngữ khi cuộc họp nói nhiều thứ tiếng; một tiếng thì thừa.
   const multilingual = new Set(segments.map((s) => s.language).filter(Boolean)).size > 1
 
@@ -126,6 +131,11 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                 <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
                   <span className={cn(!isPerson(s.speaker) && "text-ai")}>
                     {isPerson(s.speaker) ? people[s.speaker].name : s.speaker}
+                    {s.identityStatus === "suggested" && (
+                      <span className="block text-[11px] font-medium whitespace-nowrap text-ai" title="Gợi ý theo giọng đã đăng ký, chưa xác nhận">
+                        gợi ý theo giọng
+                      </span>
+                    )}
                   </span>
                   <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
                   {multilingual && s.language && (
@@ -192,10 +202,41 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                   </NativeSelect>
                 )}
               </div>
-              {isPerson(sp) && (
+              {isPerson(sp) && suggestion(sp) === null && (
                 <Badge variant="ok">
                   <Check /> Đã xác nhận
                 </Badge>
+              )}
+              {isPerson(sp) && suggestion(sp) !== null && (
+                <div className="flex flex-col items-end gap-1">
+                  <Badge variant="ai" title="Giọng người nói này giống vân giọng đã đăng ký của người được gợi ý">
+                    Gợi ý theo giọng · {suggestion(sp)}%
+                  </Badge>
+                  {canEdit && (
+                    <div className="flex gap-1">
+                      <Button
+                        variant="soft"
+                        size="sm"
+                        onClick={() => {
+                          assignSpeaker(meeting.id, sp, sp)
+                          toast.success(`Đã xác nhận ${people[sp].name}`)
+                        }}
+                      >
+                        <Check /> Đúng
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          assignSpeaker(meeting.id, sp, null)
+                          toast("Đã bỏ gợi ý", { description: "Chọn lại người cho người nói này ở danh sách." })
+                        }}
+                      >
+                        Không phải
+                      </Button>
+                    </div>
+                  )}
+                </div>
               )}
             </li>
           ))}

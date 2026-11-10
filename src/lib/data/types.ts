@@ -109,6 +109,8 @@ export type TranscriptSegment = {
   /** userId nếu đã xác nhận, ngược lại là nhãn "Người nói 6". */
   speaker: string
   identityStatus: IdentityStatus
+  /** Độ giống vân giọng (0–1) khi tên được gợi ý theo giọng đã đăng ký. */
+  identityScore?: number
   at: string
   text: string
   tag?: "idea" | "task" | "decision" | "unclear"

@@ -62,6 +62,7 @@ export const settingsNav: NavEntry = {
   icon: Settings,
   children: [
     { title: "Tài khoản", href: "/settings/account" },
+    { title: "Giọng nói của tôi", href: "/settings/voice" },
     { title: "Thành viên & quyền", href: "/settings/members", show: adminOnly },
     { title: "Tích hợp", href: "/settings/integrations", show: adminOnly },
   ],

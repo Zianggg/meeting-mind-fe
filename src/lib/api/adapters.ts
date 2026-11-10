@@ -104,6 +104,8 @@ export type ApiSegment = {
   speakerLabel: string
   speakerUserId: string | null
   identityStatus: TranscriptSegment["identityStatus"]
+  /** Độ giống vân giọng khi tên được gợi ý theo giọng. */
+  identityScore?: number | null
   startMs: number
   text: string
   sequence: number
@@ -287,7 +289,9 @@ export function toTranscript(segments: ApiSegment[], meeting: Meeting): Transcri
     .sort((a, b) => a.sequence - b.sequence)
     .map((s) => ({
       speaker: toUiUser(s.speakerUserId) ?? (SELF_LABELS.has(s.speakerLabel) ? meeting.createdById : s.speakerLabel),
-      identityStatus: s.speakerUserId ? "confirmed" : s.identityStatus,
+      // Tên gợi ý theo giọng giữ trạng thái "suggested" cho tới khi có người xác nhận.
+      identityStatus: s.identityStatus === "suggested" ? "suggested" : s.speakerUserId ? "confirmed" : s.identityStatus,
+      identityScore: s.identityScore ?? undefined,
       at: hhmmss(Math.floor(s.startMs / 1000)),
       text: s.text,
       rawLabel: s.speakerLabel,

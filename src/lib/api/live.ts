@@ -353,6 +353,22 @@ export function changeMinutesStatus(meetingId: string, from: MinutesStatus, to: 
   return api(`/workflow/meetings/${meetingId}/minutes/${step}`, { method: "POST" })
 }
 
+/* ---------- Giọng nói của tôi ---------- */
+
+export type VoiceStatus = { enrolled: boolean; sampleCount?: number; seconds?: number; consentAt?: string; updatedAt?: string }
+
+export const voiceStatus = () => api<VoiceStatus>("/me/voice")
+
+/** Gửi các mẫu đọc; server chỉ giữ vân giọng, không giữ âm thanh. */
+export function enrollVoice(samples: Blob[]) {
+  const form = new FormData()
+  samples.forEach((s, i) => form.append("samples", s, `mau-${i + 1}.${s.type.includes("mp4") ? "m4a" : "webm"}`))
+  form.append("consent", "true")
+  return api<VoiceStatus>("/me/voice", { method: "POST", body: form })
+}
+
+export const deleteVoice = () => api<VoiceStatus>("/me/voice", { method: "DELETE" })
+
 /** Không duyệt: biên bản về nháp, lý do hiện lại cho người tạo cuộc họp. */
 export const rejectMinutes = (meetingId: string, reason: string) =>
   api(`/workflow/meetings/${meetingId}/minutes/reject`, { method: "POST", body: { reason } })
