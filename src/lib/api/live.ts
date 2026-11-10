@@ -104,10 +104,16 @@ async function finishSignIn(
   saveSession(draft)
 
   const joined = invite ? await acceptInvite(invite) : null
-  const [me, workspaces] = await Promise.all([
+  const [me, found] = await Promise.all([
     api<{ _id: string; username: string; fullname?: string; email?: string }>("/user/me"),
     api<Workspace[]>("/me/workspaces"),
   ])
+  let workspaces = found
+  // Chưa thuộc workspace nào (vd. admin của bản cài mới): tạo workspace riêng như lúc đăng ký.
+  if (!workspaces.length) {
+    await createOwnWorkspace(`Workspace của ${me.fullname || me.username}`)
+    workspaces = await api<Workspace[]>("/me/workspaces")
+  }
   const prefer = joined?.workspaceId ?? preferWorkspaceId
   const workspace = workspaces.find((w) => w._id === prefer) ?? workspaces[0]
   if (!workspace) throw new Error("Tài khoản chưa thuộc workspace nào")
@@ -143,6 +149,19 @@ const slugOf = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "")
     .slice(0, 40) || "workspace"
+
+/** Workspace mới mà người đang đăng nhập là chủ sở hữu. */
+function createOwnWorkspace(name: string) {
+  return api("/workspace", {
+    method: "POST",
+    body: {
+      name,
+      slug: `${slugOf(name)}-${Date.now().toString(36)}`,
+      plan: "free",
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh",
+    },
+  })
+}
 
 /** Đăng ký: cách đăng nhập máy chủ đang bật. */
 export const authProviders = () =>
@@ -184,16 +203,7 @@ export async function register(input: { fullname: string; email: string; passwor
   })
   if (invite) return finishSignIn(tokens, input.email.trim().toLowerCase(), invite)
   saveSession({ ...tokens, userId: "", username: input.email, workspaceId: "", workspaceName: "", workspaceRole: "OWNER" })
-  const name = input.workspace.trim() || `Workspace của ${input.fullname.trim()}`
-  await api("/workspace", {
-    method: "POST",
-    body: {
-      name,
-      slug: `${slugOf(name)}-${Date.now().toString(36)}`,
-      plan: "free",
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Ho_Chi_Minh",
-    },
-  })
+  await createOwnWorkspace(input.workspace.trim() || `Workspace của ${input.fullname.trim()}`)
   return signIn(input.email.trim().toLowerCase(), input.password)
 }
 
