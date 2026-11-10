@@ -2,7 +2,9 @@
 
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
+import { RecordingBar } from "@/components/layout/recording-bar"
 import { OverlayHost } from "@/components/overlays/overlay-host"
+import { RecordingProvider } from "@/components/providers/recording-store"
 import { UiProvider } from "@/components/providers/ui-store"
 import { WorkspaceProvider } from "@/components/providers/workspace-store"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
@@ -11,6 +13,8 @@ import type { UiRole } from "@/lib/data/types"
 export function AppShell({ initialRole, children }: { initialRole: UiRole; children: React.ReactNode }) {
   return (
     <WorkspaceProvider initialRole={initialRole}>
+      {/* Ghi âm nằm ở cấp này để chuyển trang vẫn ghi tiếp. */}
+      <RecordingProvider>
         <UiProvider>
           <SidebarProvider style={{ "--sidebar-width": "15.75rem" } as React.CSSProperties}>
             <AppSidebar />
@@ -22,7 +26,9 @@ export function AppShell({ initialRole, children }: { initialRole: UiRole; child
             </SidebarInset>
           </SidebarProvider>
           <OverlayHost />
+          <RecordingBar />
         </UiProvider>
+      </RecordingProvider>
     </WorkspaceProvider>
   )
 }

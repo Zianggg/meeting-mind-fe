@@ -7,6 +7,7 @@ import { createContext, use, useMemo, useState } from "react"
 export type DialogState =
   | { kind: "new-meeting" }
   | { kind: "upload"; meetingId?: string }
+  | { kind: "record"; meetingId: string }
   | { kind: "bot" }
   | { kind: "new-project" }
   | { kind: "invite" }

@@ -170,7 +170,8 @@ export function registerPeople(userId: string, members: ApiMember[]) {
     const fullName = m.fullname || m.username || m.userId
     people[id] = {
       id,
-      name: fullName.split(" ").at(-1) ?? fullName,
+      // Tên gọi là chữ cuối của họ tên, bỏ phần ghi chú trong ngoặc ("Lan (thử)" → "Lan").
+      name: fullName.replace(/\s*\([^)]*\)/g, "").trim().split(/\s+/).at(-1) || fullName,
       fullName,
       email: m.email,
       tone: tones[i % tones.length],

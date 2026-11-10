@@ -16,6 +16,7 @@ import { useViews } from "@/hooks/use-views"
 import * as live from "@/lib/api/live"
 import { TODAY, MAX_UPLOAD_MINUTES } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
+import { workspaceMembers } from "@/lib/data/workspace"
 import { getProject, projects } from "@/lib/data/projects"
 import type { SourceType } from "@/lib/data/types"
 import { addMinutes, nowTime, shortDate } from "@/lib/format"
@@ -23,8 +24,14 @@ import { addMinutes, nowTime, shortDate } from "@/lib/format"
 type Close = () => void
 
 /** Dự án người dùng được tạo cuộc họp: không phải Viewer, project chưa lưu trữ. */
-/** Giờ tròn kế tiếp, ví dụ 14:20 → "15:00" (tối đa 23:00). */
-const nextHour = () => `${String(Math.min(23, new Date().getHours() + 1)).padStart(2, "0")}:00`
+/**
+ * Người có thể mời: thành viên workspace đang hoạt động, mình đứng đầu. Giao diện
+ * chỉ biết vai trò dự án của chính mình nên không lọc theo thành viên dự án;
+ * backend kiểm tra lại người được mời có thuộc workspace không.
+ */
+function useInvitable() {
+  return [ME, ...workspaceMembers.filter((m) => m.status === "active" && m.userId !== ME).map((m) => m.userId)]
+}
 
 function useCreatableProjects() {
   const { access } = useWorkspace()
@@ -54,11 +61,12 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   const [pending, setPending] = useState(false)
   const [title, setTitle] = useState("")
   const [projectId, setProjectId] = useState(creatable[0]?.id ?? "")
-  const [when, setWhen] = useState(() => `${TODAY}T${nextHour()}`)
+  // Mặc định hôm nay, giờ hiện tại; người tạo đổi lại nếu là lịch họp sau.
+  const [when, setWhen] = useState(() => `${TODAY}T${nowTime()}`)
   const [mode, setMode] = useState<SourceType>("in_person")
   const [link, setLink] = useState("")
-  const project = getProject(projectId || null)
-  const [people, setPeople] = useState<string[]>(project ? project.members.map((m) => m.userId) : [ME])
+  const invitable = useInvitable()
+  const [people, setPeople] = useState<string[]>([ME])
 
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")
@@ -108,11 +116,7 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
         <FormField label="Dự án">
           <NativeSelect
             value={projectId}
-            onChange={(e) => {
-              setProjectId(e.target.value)
-              const p = getProject(e.target.value || null)
-              setPeople(p ? p.members.map((m) => m.userId) : [ME])
-            }}
+            onChange={(e) => setProjectId(e.target.value)}
           >
             <ProjectOptions />
           </NativeSelect>
@@ -140,8 +144,8 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
         </FormField>
       )}
       <FormField label="Người tham dự">
-        <div className="flex flex-wrap gap-1.5 rounded-xl border border-input p-2">
-          {(project ? project.members.map((m) => m.userId) : [ME]).map((id) => (
+        <div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto rounded-xl border border-input p-2">
+          {invitable.map((id) => (
             <label key={id} className="flex items-center gap-1.5 rounded-lg bg-muted px-2 py-1 text-[12.5px] font-semibold">
               <Checkbox
                 checked={people.includes(id)}

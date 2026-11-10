@@ -5,6 +5,7 @@ import { Check, CircleAlert, Mic } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
+import { RecordActions, canRecord } from "@/components/meeting/record-actions"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -51,11 +52,7 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
           {meeting.phase === "bot_scheduled" && access.canManageMeeting(meeting) && (
             <Button onClick={() => openDialog({ kind: "bot" })}>Cấu hình bot</Button>
           )}
-          {meeting.sourceType === "in_person" && access.canCreateMeeting && (
-            <Button variant="soft" onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>
-              Tải tệp ghi âm
-            </Button>
-          )}
+          {canRecord(meeting, access.canCreateMeeting) && <RecordActions meeting={meeting} />}
         </EmptyState>
       </Panel>
     )

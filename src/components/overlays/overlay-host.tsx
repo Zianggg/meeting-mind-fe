@@ -8,6 +8,7 @@ import {
   NewProjectDialog,
   ShareDialog,
 } from "@/components/overlays/misc-dialogs"
+import { RecordDialog } from "@/components/overlays/record-dialog"
 import { TaskDrawer } from "@/components/overlays/task-drawer"
 import { useUi } from "@/components/providers/ui-store"
 
@@ -21,6 +22,7 @@ export function OverlayHost() {
       {dialog?.kind === "new-meeting" && <NewMeetingDialog onClose={closeDialog} />}
       {dialog?.kind === "upload" && <UploadDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
       {dialog?.kind === "bot" && <BotDialog onClose={closeDialog} />}
+      {dialog?.kind === "record" && <RecordDialog meetingId={dialog.meetingId} onClose={closeDialog} />}
       {dialog?.kind === "new-project" && <NewProjectDialog onClose={closeDialog} />}
       {dialog?.kind === "invite" && <InviteDialog onClose={closeDialog} />}
       {dialog?.kind === "share" && <ShareDialog meetingId={dialog.meetingId} onClose={closeDialog} />}

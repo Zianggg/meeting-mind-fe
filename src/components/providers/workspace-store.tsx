@@ -116,7 +116,6 @@ function useWorkspaceState(initialRole: UiRole) {
       return
     }
     let cancelled = false
-    setLoadError(null)
     live
       .loadWorkspace(session)
       .then(({ meetings, tasks, reviews, role: current }) => {
@@ -312,7 +311,10 @@ function useWorkspaceState(initialRole: UiRole) {
     risks,
     ready,
     loadError,
-    retryLoad: () => setAttempt((n) => n + 1),
+    retryLoad: () => {
+      setLoadError(null)
+      setAttempt((n) => n + 1)
+    },
     loadMeeting,
     loadTask,
     reloadWorkspace,

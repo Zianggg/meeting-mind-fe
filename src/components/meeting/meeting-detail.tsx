@@ -5,6 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 
 import { BotControl } from "@/components/meeting/bot-control"
+import { RecordActions, canRecord } from "@/components/meeting/record-actions"
 import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab"
 import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
 import { OverviewTab } from "@/components/meeting/overview-tab"
@@ -119,8 +120,7 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   let actions: React.ReactNode = null
   // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
   if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
-  else if (meeting.phase === "scheduled" && meeting.sourceType === "in_person" && access.canCreateMeeting)
-    actions = <Button onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>Tải tệp ghi âm</Button>
+  else if (canRecord(meeting, access.canCreateMeeting)) actions = <RecordActions meeting={meeting} />
   else if (meeting.phase === "scheduled")
     actions = (
       <Badge variant="info">
