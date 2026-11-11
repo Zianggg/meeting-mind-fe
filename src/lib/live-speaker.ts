@@ -1,11 +1,12 @@
 /**
  * Tự nhận người nói khi ghi âm trên trình duyệt.
  *
- * Nhận dạng giọng nói của trình duyệt chỉ trả chữ, không biết ai nói. Mỗi câu
- * vừa chốt, lấy đoạn âm thanh của câu đó gửi server tính vân giọng: khớp người
- * tham dự đã đăng ký giọng thì ra tên, không thì gộp với câu trước có giọng
- * giống ("Người nói N"). Chỉ là gợi ý trong lúc họp; bản chính thức tách người
- * nói lại trên toàn bộ bản ghi sau khi kết thúc.
+ * Nhận dạng giọng nói chỉ trả chữ, không biết ai nói. Mỗi câu vừa chốt, lấy
+ * đoạn âm thanh của câu đó gửi server tính vân giọng (và khớp người tham dự đã
+ * đăng ký giọng). Sau mỗi câu, gộp cụm lại vân giọng của cả buổi theo đúng cách
+ * của bước tách người nói chính thức, nên câu đầu buổi (ít dữ liệu, dễ nhận
+ * nhầm) được sửa dần khi nghe thêm. Chỉ là gợi ý trong lúc họp; bản chính thức
+ * tách người nói lại trên toàn bộ bản ghi sau khi kết thúc.
  */
 
 const TARGET_RATE = 16000
@@ -15,8 +16,17 @@ const KEEP_SECONDS = 30
 const MAX_UTTERANCE_SECONDS = 15
 /** Nhận dạng của trình duyệt báo câu mới hơi muộn so với lúc bắt đầu nói. */
 const PREROLL_SECONDS = 0.8
-/** Cosine tối thiểu để coi hai câu là cùng một người (vân giọng câu ngắn dao động hơn mẫu đăng ký). */
-export const SAME_SPEAKER = 0.55
+
+/**
+ * Gộp cụm như ai-worker (diarizer.py): average linkage theo cosine, ngưỡng 0,3.
+ * Ngưỡng cũ 0,55 (so với tâm từng người) quá chặt với micro laptop: hai câu của
+ * cùng một người chỉ giống nhau ~0,2–0,6, nên bản ghi thật 2 người ra 7 người.
+ */
+export const SAME_SPEAKER = 0.3
+/** "Người nói" có tổng ít hơn ngần này giây giọng nói gộp vào người giống nhất. */
+export const MIN_SPEAKER_SECONDS = 2
+/** Chỉ gộp cụm lại bấy nhiêu câu gần nhất (~10–15 phút nói) cho nhẹ máy; câu cũ hơn giữ nguyên. */
+export const RECLUSTER_LIMIT = 150
 
 /** Phát hiện câu nói theo năng lượng: đủ cho cắt câu khi phiên âm bằng máy chủ. */
 const VAD_FRAME_SECONDS = 0.03
@@ -188,38 +198,200 @@ export function encodeWav(samples: Float32Array, rate = TARGET_RATE): Blob {
 
 const norm = (v: number[]) => Math.sqrt(v.reduce((s, x) => s + x * x, 0)) || 1
 
-export function cosine(a: number[], b: number[]) {
-  if (a.length !== b.length) return -1
-  return a.reduce((s, x, i) => s + x * b[i], 0) / (norm(a) * norm(b))
+const dot = (a: number[], b: number[]) => {
+  let s = 0
+  for (let i = 0; i < a.length; i++) s += a[i] * b[i]
+  return s
+}
+
+export const unit = (v: number[]) => {
+  const n = norm(v)
+  return v.map((x) => x / n)
+}
+
+const sumOf = (vectors: number[][]) => vectors.reduce((s, v) => s.map((x, i) => x + v[i]))
+
+/**
+ * Gộp cụm vân giọng các câu, như ai-worker (cluster + merge_small_clusters):
+ * ghép hai cụm giống nhau nhất (trung bình cosine từng cặp câu) tới khi không
+ * còn cặp nào từ ngưỡng trở lên; cụm có tổng giọng nói dưới `minSpeakerSeconds`
+ * (vài câu ngắn, giọng nhiễu) gộp vào cụm lớn có tâm giống nhất. Nhãn 0, 1…
+ * theo thứ tự xuất hiện.
+ */
+export function clusterVoices(
+  vectors: number[][],
+  seconds: number[],
+  threshold = SAME_SPEAKER,
+  minSpeakerSeconds = MIN_SPEAKER_SECONDS
+): number[] {
+  const n = vectors.length
+  const x = vectors.map(unit)
+  const sim = new Float64Array(n * n)
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) sim[i * n + j] = sim[j * n + i] = dot(x[i], x[j])
+  }
+  const size = new Array<number>(n).fill(1)
+  const alive = new Array<boolean>(n).fill(true)
+  const owner = Array.from({ length: n }, (_, i) => i)
+  for (;;) {
+    let bi = -1
+    let bj = -1
+    let best = -Infinity
+    for (let i = 0; i < n; i++) {
+      if (!alive[i]) continue
+      for (let j = i + 1; j < n; j++) {
+        if (alive[j] && sim[i * n + j] > best) {
+          best = sim[i * n + j]
+          bi = i
+          bj = j
+        }
+      }
+    }
+    if (bi < 0 || best < threshold) break
+    // Độ giống của cụm gộp với cụm khác: trung bình có trọng số theo số câu.
+    for (let k = 0; k < n; k++) {
+      if (!alive[k] || k === bi || k === bj) continue
+      const v = (sim[bi * n + k] * size[bi] + sim[bj * n + k] * size[bj]) / (size[bi] + size[bj])
+      sim[bi * n + k] = sim[k * n + bi] = v
+    }
+    size[bi] += size[bj]
+    alive[bj] = false
+    for (let k = 0; k < n; k++) if (owner[k] === bj) owner[k] = bi
+  }
+
+  const total = new Map<number, number>()
+  owner.forEach((c, i) => total.set(c, (total.get(c) ?? 0) + seconds[i]))
+  const big = [...total].filter(([, t]) => t >= minSpeakerSeconds).map(([c]) => c)
+  if (big.length && big.length < total.size) {
+    const centroid = new Map([...total.keys()].map((c) => [c, unit(sumOf(x.filter((_, i) => owner[i] === c)))]))
+    const target = new Map<number, number>()
+    for (const c of total.keys()) {
+      target.set(
+        c,
+        big.includes(c) ? c : big.reduce((a, b) => (dot(centroid.get(c)!, centroid.get(b)!) > dot(centroid.get(c)!, centroid.get(a)!) ? b : a))
+      )
+    }
+    for (let i = 0; i < n; i++) owner[i] = target.get(owner[i])!
+  }
+
+  const order = new Map<number, number>()
+  return owner.map((c) => {
+    if (!order.has(c)) order.set(c, order.size)
+    return order.get(c)!
+  })
+}
+
+/** Một câu đã có vân giọng, cùng người nói đang gắn. */
+export type VoicedLine = {
+  id: number
+  /** Vân giọng đã chuẩn hoá (unit). */
+  vector: number[]
+  /** Số giây giọng nói của câu (máy chủ tính, đã bỏ khoảng lặng). */
+  seconds: number
+  speakerId: string
+  /** Người ghi đã sửa tay: giữ nguyên, và cả cụm của câu này theo người đó. */
+  manual: boolean
+  /** Người tham dự khớp giọng đã đăng ký (nếu có). */
+  matchedUser: string | null
 }
 
 /**
- * Người nói của một câu mới:
- * - khớp người tham dự đã đăng ký giọng → người đó;
- * - giống trung bình giọng của một người nói đã có trong buổi → người đó;
- * - chưa có câu nào có vân giọng → giữ nguyên (null);
- * - còn lại → người nói mới.
- * `known` là các câu trước đã có vân giọng, gắn theo người nói hiện tại (kể cả
- * khi người ghi sửa tay) — sửa tay vì thế cũng dạy luôn cho câu sau.
+ * Người nói của từng câu sau khi gộp cụm lại cả buổi (gọi sau mỗi câu mới):
+ * - câu sửa tay và câu khớp giọng đã đăng ký là "neo": giữ người của mình, câu
+ *   khác cùng cụm theo neo có giọng gần nhất (sửa một câu, cả người đó đổi theo);
+ * - cụm không có neo giữ người của câu đầu tiên trong cụm, để "Người nói 1" vẫn
+ *   là người lên tiếng đầu; người đó đã thuộc cụm khác thì lấy người chiếm
+ *   nhiều câu nhất trong cụm, không được nữa mới thêm người nói (`newSpeaker`).
  */
-export function pickSpeaker(
-  vector: number[],
-  known: { speakerId: string; vector: number[] }[],
-  matchedUser: string | null,
-  threshold = SAME_SPEAKER
-): { speakerId: string | null; newSpeaker: boolean } {
-  if (matchedUser) return { speakerId: matchedUser, newSpeaker: false }
-  const groups = new Map<string, number[]>()
-  for (const k of known) {
-    const unit = k.vector.map((x) => x / norm(k.vector))
-    const sum = groups.get(k.speakerId)
-    groups.set(k.speakerId, sum ? sum.map((x, i) => x + unit[i]) : unit)
+export function assignSpeakers(lines: VoicedLine[], newSpeaker: (taken: Set<string>) => string): Map<number, string> {
+  const labels = clusterVoices(
+    lines.map((l) => l.vector),
+    lines.map((l) => l.seconds)
+  )
+  const clusters = new Map<number, VoicedLine[]>()
+  lines.forEach((l, i) => clusters.set(labels[i], [...(clusters.get(labels[i]) ?? []), l]))
+  const anchorOf = (l: VoicedLine) => (l.manual ? l.speakerId : l.matchedUser)
+
+  const result = new Map<number, string>()
+  const taken = new Set<string>()
+  const free: VoicedLine[][] = []
+  for (const members of clusters.values()) {
+    const anchors = new Map<string, number[]>()
+    for (const l of members) {
+      const id = anchorOf(l)
+      if (id) anchors.set(id, anchors.has(id) ? anchors.get(id)!.map((x, i) => x + l.vector[i]) : l.vector)
+    }
+    if (!anchors.size) {
+      free.push(members)
+      continue
+    }
+    for (const id of anchors.keys()) taken.add(id)
+    for (const l of members) {
+      const own = anchorOf(l)
+      const nearest = [...anchors].reduce((a, b) => (dot(l.vector, unit(b[1])) > dot(l.vector, unit(a[1])) ? b : a))[0]
+      result.set(l.id, own ?? nearest)
+    }
   }
-  if (!groups.size) return { speakerId: null, newSpeaker: false }
-  let best: { id: string; score: number } | null = null
-  for (const [id, sum] of groups) {
-    const score = cosine(vector, sum)
-    if (!best || score > best.score) best = { id, score }
+  for (const members of free) {
+    const count = new Map<string, number>()
+    for (const l of members) count.set(l.speakerId, (count.get(l.speakerId) ?? 0) + 1)
+    const byCount = [...count].sort((a, b) => b[1] - a[1]).map(([id]) => id)
+    const pick = [members[0].speakerId, ...byCount].find((id) => !taken.has(id)) ?? newSpeaker(taken)
+    taken.add(pick)
+    for (const l of members) result.set(l.id, pick)
   }
-  return best && best.score >= threshold ? { speakerId: best.id, newSpeaker: false } : { speakerId: null, newSpeaker: true }
+  return result
+}
+
+/** Vân giọng của một câu (theo id câu). */
+export type Voice = { vector: number[]; seconds: number; matchedUser: string | null }
+
+/**
+ * Gắn lại người nói cả buổi sau mỗi câu mới hoặc mỗi lần sửa tay. Gộp cụm
+ * `limit` câu có vân giọng gần nhất; câu cũ hơn giữ nguyên, mỗi người trong đó
+ * góp một câu đại diện (tâm giọng) để lâu không nói, nói lại vẫn nhận ra. Câu
+ * quá ngắn không có vân giọng theo câu đã biết người nói ngay trước nó.
+ */
+export function relabelLines<L extends { id: number; speakerId: string; manual?: boolean; auto?: boolean }>(
+  lines: L[],
+  voices: Map<number, Voice>,
+  newSpeaker: (taken: Set<string>) => string,
+  limit = RECLUSTER_LIMIT
+): L[] {
+  const voiced = lines.filter((l) => voices.has(l.id))
+  if (!voiced.length) return lines
+  const recent = voiced.slice(-limit)
+  const older = new Map<string, { sum: number[]; seconds: number }>()
+  for (const l of voiced.slice(0, voiced.length - recent.length)) {
+    const v = voices.get(l.id)!
+    const o = older.get(l.speakerId)
+    older.set(
+      l.speakerId,
+      o ? { sum: o.sum.map((x, i) => x + v.vector[i]), seconds: o.seconds + v.seconds } : { sum: v.vector, seconds: v.seconds }
+    )
+  }
+  const reps = [...older].map(([speakerId, o], i) => ({ id: -1 - i, vector: unit(o.sum), seconds: o.seconds, speakerId, manual: false, matchedUser: null }))
+  const assigned = assignSpeakers(
+    [
+      ...reps,
+      ...recent.map((l) => ({ id: l.id, ...voices.get(l.id)!, speakerId: l.speakerId, manual: !!l.manual })),
+    ],
+    newSpeaker
+  )
+
+  const start = lines.indexOf(recent[0])
+  let last: string | null = null
+  return lines.map((l, i) => {
+    if (i < start) return l
+    if (l.manual) {
+      last = l.speakerId
+      return l
+    }
+    const id = assigned.get(l.id)
+    if (id) {
+      last = id
+      return id === l.speakerId && l.auto ? l : { ...l, speakerId: id, auto: true }
+    }
+    return last && last !== l.speakerId ? { ...l, speakerId: last } : l
+  })
 }

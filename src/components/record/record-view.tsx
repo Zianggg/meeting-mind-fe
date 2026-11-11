@@ -299,7 +299,7 @@ export function RecordView() {
               </Button>
               <label
                 className="ml-auto flex items-center gap-1.5 text-xs font-semibold text-muted-foreground"
-                title="Nhận người nói theo giọng từng câu: khớp người đã đăng ký giọng thì ra tên, không thì gộp thành Người nói 1, 2… Sửa tay một câu thì các câu sau học theo."
+                title="Nhận người nói theo giọng: khớp người đã đăng ký giọng thì ra tên, không thì gộp thành Người nói 1, 2… Nghe thêm thì các câu trước được sửa lại cho đúng. Sửa tay một câu thì mọi câu cùng giọng đổi theo."
               >
                 <Switch checked={rec.autoSpeaker} onCheckedChange={rec.setAutoSpeaker} aria-label="Tự nhận người nói" />
                 Tự nhận người nói

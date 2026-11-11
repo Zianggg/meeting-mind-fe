@@ -541,11 +541,12 @@ export async function uploadRecording(file: File, meetingId: string) {
 export async function identifyLiveSpeaker(meetingId: string, wav: Blob) {
   const form = new FormData()
   form.append("audio", wav, "cau-noi.wav")
-  const res = await api<{ embedding: number[] | null; match: { userId: string; score: number } | null }>(
+  const res = await api<{ embedding: number[] | null; seconds: number; match: { userId: string; score: number } | null }>(
     "/meeting-processing/live-speaker",
     { method: "POST", body: form, meetingId }
   )
-  return { embedding: res.embedding, matchedUser: res.match ? toUiUser(res.match.userId) : null }
+  // seconds: số giây giọng nói của câu (đã bỏ khoảng lặng).
+  return { embedding: res.embedding, seconds: res.seconds ?? 0, matchedUser: res.match ? toUiUser(res.match.userId) : null }
 }
 
 /**
@@ -555,11 +556,18 @@ export async function identifyLiveSpeaker(meetingId: string, wav: Blob) {
 export async function transcribeLiveUtterance(meetingId: string, wav: Blob) {
   const form = new FormData()
   form.append("audio", wav, "cau-noi.wav")
-  const res = await api<{ text: string; embedding: number[] | null; match: { userId: string; score: number } | null }>(
-    "/meeting-processing/live-utterance",
-    { method: "POST", body: form, meetingId }
-  )
-  return { text: res.text, embedding: res.embedding, matchedUser: res.match ? toUiUser(res.match.userId) : null }
+  const res = await api<{
+    text: string
+    embedding: number[] | null
+    seconds: number
+    match: { userId: string; score: number } | null
+  }>("/meeting-processing/live-utterance", { method: "POST", body: form, meetingId })
+  return {
+    text: res.text,
+    embedding: res.embedding,
+    seconds: res.seconds ?? 0,
+    matchedUser: res.match ? toUiUser(res.match.userId) : null,
+  }
 }
 
 /* ---------- Biên bản ---------- */

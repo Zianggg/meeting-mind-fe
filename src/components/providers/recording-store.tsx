@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import * as live from "@/lib/api/live"
 import { ME } from "@/lib/data/people"
-import { AudioTail, encodeWav, pickSpeaker } from "@/lib/live-speaker"
+import { AudioTail, encodeWav, relabelLines, unit, type Voice } from "@/lib/live-speaker"
 import type { Meeting, NoteType } from "@/lib/data/types"
 import { hhmmss } from "@/lib/format"
 
@@ -25,18 +25,22 @@ export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "upload
 type Session = { meetingId: string; title: string; deviceId: string; micLabel: string }
 export type SessionNote = { type: NoteType; body: string; at: string }
 /**
- * Nhận dạng của trình duyệt không biết ai nói: mỗi câu gắn người đang chọn,
- * rồi (nếu bật tự nhận) đổi theo vân giọng của câu. `speakerId` là id thành
- * viên, hoặc khoá "Người nói N" (GUEST_PREFIX) — đặt tên lại được.
- * `auto`: người nói do hệ thống nhận theo giọng, chưa ai sửa.
+ * Nhận dạng không biết ai nói: mỗi câu gắn người đang chọn, rồi (nếu bật tự
+ * nhận) cả buổi được gắn lại theo vân giọng sau mỗi câu. `speakerId` là id
+ * thành viên, hoặc khoá "Người nói N" (GUEST_PREFIX) — đặt tên lại được.
+ * `auto`: người nói do hệ thống nhận theo giọng. `manual`: người ghi đã sửa tay
+ * (giữ nguyên khi gắn lại, và cả người đó đổi theo).
  */
-export type LiveLine = { id: number; text: string; at: string; speakerId: string; auto?: boolean }
+export type LiveLine = { id: number; text: string; at: string; speakerId: string; auto?: boolean; manual?: boolean }
 export type GuestSpeaker = { key: string; name: string }
 /** Cuộc họp vừa bấm kết thúc: hộp "Đang hoàn tất cuộc họp" theo dõi đến khi có biên bản. */
 export type Finishing = { meetingId: string; title: string; seconds: number; notes: number }
 
 export const GUEST_PREFIX = "spk-"
 const guestNo = (n: number): GuestSpeaker => ({ key: `${GUEST_PREFIX}${n}`, name: `Người nói ${n}` })
+const guestNumber = (key: string) => Number(key.slice(GUEST_PREFIX.length))
+/** Chưa đặt tên riêng: vẫn là "Người nói N". */
+const unnamed = (g: GuestSpeaker) => g.name === guestNo(guestNumber(g.key)).name
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
 function pickMimeType() {
@@ -99,7 +103,8 @@ function useRecordingState() {
   const tailRef = useRef<AudioTail | null>(null)
   const linesRef = useRef<LiveLine[]>([])
   const guestsRef = useRef<GuestSpeaker[]>([guestNo(1)])
-  const vectorsRef = useRef(new Map<number, number[]>())
+  // Vân giọng từng câu (theo id câu).
+  const voicesRef = useRef(new Map<number, Voice>())
   const lineSeqRef = useRef(0)
   const utteranceStartRef = useRef<number | null>(null)
   // Nhận người nói lần lượt theo thứ tự câu: câu sau so với các câu trước.
@@ -141,17 +146,48 @@ function useRecordingState() {
     return () => window.removeEventListener("beforeunload", warn)
   }, [phase])
 
-  /** Thêm "Người nói N" mới, trả về khoá. */
+  /** Thêm "Người nói N" mới (số nhỏ nhất còn trống), trả về khoá. */
   const newGuest = useCallback(() => {
-    const next = guestNo(guestsRef.current.length + 1)
-    guestsRef.current = [...guestsRef.current, next]
+    const keys = new Set(guestsRef.current.map((g) => g.key))
+    let n = 1
+    while (keys.has(guestNo(n).key)) n++
+    guestsRef.current = [...guestsRef.current, guestNo(n)].sort((a, b) => guestNumber(a.key) - guestNumber(b.key))
     setGuests(guestsRef.current)
-    return next.key
+    return guestNo(n).key
   }, [])
 
   /**
-   * Nhận người nói của một câu theo vân giọng (xem lib/live-speaker.ts). Lỗi
-   * mạng hay câu quá ngắn thì giữ người đang chọn, không báo lỗi giữa cuộc họp.
+   * Gắn lại người nói cả buổi theo vân giọng (lib/live-speaker.ts): câu đầu
+   * buổi nhận nhầm được sửa dần khi nghe thêm; câu sửa tay giữ nguyên. Người nói
+   * mới lấy lại "Người nói N" chưa đặt tên đang trống trước khi thêm số mới.
+   */
+  const relabel = useCallback(() => {
+    if (!autoRef.current) return
+    const takeGuest = (taken: Set<string>) =>
+      guestsRef.current.find(
+        (g) => unnamed(g) && !taken.has(g.key) && !linesRef.current.some((l) => l.speakerId === g.key)
+      )?.key ?? newGuest()
+    const next = relabelLines(linesRef.current, voicesRef.current, takeGuest)
+    if (next.some((l, i) => l !== linesRef.current[i])) {
+      linesRef.current = next
+      setLines(next)
+    }
+    // Câu ngắn kế tiếp (không nhận được giọng) theo người vừa nói.
+    const current = next.at(-1)?.speakerId ?? speakerRef.current
+    speakerRef.current = current
+    setSpeakerState(current)
+    // "Người nói N" chưa đặt tên mà không còn câu nào (đã gộp vào người khác) thì bỏ.
+    const used = new Set(next.map((l) => l.speakerId).concat(current))
+    const kept = guestsRef.current.filter((g) => used.has(g.key) || !unnamed(g))
+    if (kept.length !== guestsRef.current.length) {
+      guestsRef.current = kept
+      setGuests(kept)
+    }
+  }, [newGuest])
+
+  /**
+   * Vân giọng của một câu (nhận dạng của trình duyệt) rồi gắn lại người nói.
+   * Lỗi mạng hay câu quá ngắn thì giữ người đang chọn, không báo lỗi giữa cuộc họp.
    */
   const identify = useCallback(
     (lineId: number, pcm: Float32Array) => {
@@ -161,26 +197,16 @@ function useRecordingState() {
       const wav = encodeWav(pcm)
       queueRef.current = queueRef.current.then(async () => {
         try {
-          const { embedding, matchedUser } = await live.identifyLiveSpeaker(meetingId, wav)
+          const { embedding, seconds, matchedUser } = await live.identifyLiveSpeaker(meetingId, wav)
           if (!embedding || sessionRef.current?.meetingId !== meetingId) return
-          const known = linesRef.current
-            .filter((l) => l.id !== lineId && vectorsRef.current.has(l.id))
-            .map((l) => ({ speakerId: l.speakerId, vector: vectorsRef.current.get(l.id)! }))
-          vectorsRef.current.set(lineId, embedding)
-          const pick = pickSpeaker(embedding, known, matchedUser)
-          const speakerId = pick.newSpeaker ? newGuest() : pick.speakerId
-          if (!speakerId) return
-          linesRef.current = linesRef.current.map((l) => (l.id === lineId ? { ...l, speakerId, auto: true } : l))
-          setLines((l) => l.map((x) => (x.id === lineId ? { ...x, speakerId, auto: true } : x)))
-          // Câu ngắn kế tiếp (không nhận được giọng) theo người vừa nói.
-          speakerRef.current = speakerId
-          setSpeakerState(speakerId)
+          voicesRef.current.set(lineId, { vector: unit(embedding), seconds, matchedUser })
+          relabel()
         } catch {
           // Bỏ qua: vẫn gắn người đang chọn, người ghi sửa tay được.
         }
       })
     },
-    [newGuest]
+    [relabel]
   )
 
   // Phiên âm trực tiếp: chỉ chạy khi đang ghi. Trình duyệt tự dừng nhận dạng sau
@@ -201,28 +227,13 @@ function useRecordingState() {
       setPendingLines((n) => n + 1)
       queueRef.current = queueRef.current.then(async () => {
         try {
-          const { text, embedding, matchedUser } = await live.transcribeLiveUtterance(meetingId, wav)
+          const { text, embedding, seconds, matchedUser } = await live.transcribeLiveUtterance(meetingId, wav)
           if (!text || sessionRef.current?.meetingId !== meetingId) return
-          const id = ++lineSeqRef.current
-          let speakerId = speakerRef.current
-          let auto = false
-          if (embedding && autoRef.current) {
-            const known = linesRef.current
-              .filter((l) => vectorsRef.current.has(l.id))
-              .map((l) => ({ speakerId: l.speakerId, vector: vectorsRef.current.get(l.id)! }))
-            const pick = pickSpeaker(embedding, known, matchedUser)
-            const picked = pick.newSpeaker ? newGuest() : pick.speakerId
-            if (picked) {
-              speakerId = picked
-              auto = true
-              speakerRef.current = picked
-              setSpeakerState(picked)
-            }
-          }
-          if (embedding) vectorsRef.current.set(id, embedding)
-          const line = { id, text, at, speakerId, auto }
+          const line: LiveLine = { id: ++lineSeqRef.current, text, at, speakerId: speakerRef.current }
+          if (embedding) voicesRef.current.set(line.id, { vector: unit(embedding), seconds, matchedUser })
           linesRef.current = [...linesRef.current, line]
-          setLines((l) => [...l, line])
+          setLines(linesRef.current)
+          if (embedding) relabel()
         } catch {
           // Mất một câu xem nhanh không sao: bản chính thức phiên âm lại cả bản ghi.
         } finally {
@@ -230,7 +241,7 @@ function useRecordingState() {
         }
       })
     },
-    [elapsedSeconds, newGuest]
+    [elapsedSeconds, relabel]
   )
 
   useEffect(() => {
@@ -260,8 +271,9 @@ function useRecordingState() {
         const text = r[0].transcript.trim()
         if (!text) continue
         if (r.isFinal) {
-          const line = { id: ++lineSeqRef.current, text, at: hhmmss(elapsedSeconds()), speakerId: speakerRef.current }
-          setLines((l) => [...l, line])
+          const line: LiveLine = { id: ++lineSeqRef.current, text, at: hhmmss(elapsedSeconds()), speakerId: speakerRef.current }
+          linesRef.current = [...linesRef.current, line]
+          setLines(linesRef.current)
           const tail = tailRef.current
           if (autoRef.current && tail) identify(line.id, tail.utterance(utteranceStartRef.current))
           utteranceStartRef.current = null
@@ -314,7 +326,7 @@ function useRecordingState() {
     setSpeakerState(guestNo(1).key)
     guestsRef.current = [guestNo(1)]
     setGuests(guestsRef.current)
-    vectorsRef.current.clear()
+    voicesRef.current.clear()
     utteranceStartRef.current = null
     setSession(null)
     setPhase("idle")
@@ -366,7 +378,7 @@ function useRecordingState() {
         setLines([])
         guestsRef.current = [guestNo(1)]
         setGuests(guestsRef.current)
-        vectorsRef.current.clear()
+        voicesRef.current.clear()
         speakerRef.current = guestNo(1).key
         setSpeakerState(guestNo(1).key)
         setSeconds(0)
@@ -437,6 +449,7 @@ function useRecordingState() {
       setAutoSpeaker(on: boolean) {
         autoRef.current = on
         setAutoSpeakerState(on)
+        relabel()
       },
 
       /** Người đang nói: các câu phiên âm trực tiếp sau đó gắn người này. */
@@ -447,9 +460,10 @@ function useRecordingState() {
 
       /** Sửa người nói của một câu đã phiên âm. */
       setLineSpeaker(index: number, id: string) {
-        // Sửa tay cũng dạy lại: vân giọng câu này tính cho người vừa chọn.
-        linesRef.current = linesRef.current.map((line, i) => (i === index ? { ...line, speakerId: id, auto: false } : line))
-        setLines((l) => l.map((line, i) => (i === index ? { ...line, speakerId: id, auto: false } : line)))
+        linesRef.current = linesRef.current.map((line, i) => (i === index ? { ...line, speakerId: id, auto: false, manual: true } : line))
+        setLines(linesRef.current)
+        // Sửa tay cũng dạy lại: các câu cùng giọng với câu này đổi theo người vừa chọn.
+        relabel()
       },
 
       /** Thêm "Người nói N" khi có người chưa xác định; trả về khoá để gắn ngay. */
@@ -542,6 +556,7 @@ function useRecordingState() {
       reset,
       addNotes,
       newGuest,
+      relabel,
       elapsedSeconds,
     ]
   )
