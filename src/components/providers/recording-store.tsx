@@ -493,6 +493,14 @@ function useRecordingState() {
       stop() {
         const recorder = recorderRef.current
         if (!recorder || !session || recorder.state === "inactive") return
+        // Bấm ghi rồi dừng ngay: không có gì để phiên âm, đừng tải lên làm bản ghi mới.
+        if (elapsedSeconds() < 2) {
+          recorder.onstop = null
+          recorder.stop()
+          reset()
+          toast.error("Bản ghi quá ngắn (dưới 2 giây) nên không tải lên")
+          return
+        }
         setFinishing({ meetingId: session.meetingId, title: session.title, seconds: elapsedSeconds(), notes: notes.length })
         recorder.onstop = () => {
           releaseMic()
