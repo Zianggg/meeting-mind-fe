@@ -81,8 +81,14 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
     <>
       <RecordPicker meeting={meeting} />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
-        {/* Ghi âm cá nhân không qua duyệt: không hiện các bước Nháp → Chờ duyệt → Đã duyệt. */}
-        <ol className={cn("flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold", !meeting.projectId && "hidden")}>
+        {/* Chỉ biên bản của thư ký qua duyệt (ghi âm cá nhân và bản ghi riêng của người khác thì không):
+            chỉ khi đó mới hiện các bước Nháp → Chờ duyệt → Đã duyệt. */}
+        <ol
+          className={cn(
+            "flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold",
+            (!meeting.projectId || (record && !record.designated && !record.official)) && "hidden"
+          )}
+        >
           {steps.map((s, i) => (
             <li
               key={s.key}
