@@ -78,6 +78,7 @@ export type ApiProject = {
   description?: string | null
   status: string
   myRole: ProjectRole | null
+  createdById?: string | null
   members?: { userId: string; role: ProjectRole; discipline?: Discipline | null }[]
 }
 
@@ -94,6 +95,10 @@ export type ApiMeeting = {
   actualEndAt?: string | null
   createdAt?: string
   createdById: string
+  /** Người duyệt biên bản và đề xuất AI được chọn cho cuộc họp. */
+  approverId?: string | null
+  /** Người đang xem duyệt được biên bản, đề xuất AI của cuộc họp này. */
+  canApprove?: boolean
   phase: MeetingPhase
   minutesStatus?: MinutesStatus
   latestJob?: { type: string; status: string; error?: string | null }
@@ -240,6 +245,7 @@ export function replaceProjects(list: ApiProject[]) {
     status: p.status === "archived" ? "archived" : "active",
     color: projectColors[i % projectColors.length],
     members: membersOf(p),
+    createdById: toUiUser(p.createdById ?? undefined) ?? undefined,
     minutesTemplate: "Họp tiến độ",
   }))
   projects.splice(0, projects.length, ...mapped)
@@ -274,6 +280,8 @@ export function toMeeting(m: ApiMeeting): Meeting {
     phase: m.phase,
     participants: [{ userId: toUiUser(m.createdById)!, role: "host" }],
     createdById: toUiUser(m.createdById)!,
+    approverId: toUiUser(m.approverId ?? undefined) ?? undefined,
+    canApprove: m.canApprove,
     minutesStatus: m.minutesStatus,
     error: m.phase === "failed" ? (m.latestJob?.error ?? "Xử lý thất bại") : undefined,
     processing:
@@ -352,7 +360,17 @@ export function toReviews(items: ApiReviewItem[], meeting: Meeting, transcript: 
         deadlineRawText: p.deadlineRawText,
         priority: priorities.includes(p.priority as Priority) ? (p.priority as Priority) : "medium",
         confidence: toConfidence(p.confidence),
-        missing: p.assigneeHint ? `Người thực hiện: AI gợi ý "${p.assigneeHint}", chưa khớp tài khoản` : "Chưa rõ người thực hiện",
+        // Chỉ báo thiếu khi thật sự còn thiếu: hệ thống đã khớp tên AI gợi ý với
+        // tài khoản và đổi cụm chỉ hạn thành ngày thì không báo nữa.
+        missing: !p.assigneeId
+          ? p.assigneeHint
+            ? `Người thực hiện: AI gợi ý "${p.assigneeHint}", chưa khớp tài khoản`
+            : "Chưa rõ người thực hiện"
+          : !p.deadline
+            ? p.deadlineRawText
+              ? `Deadline "${p.deadlineRawText}" cần chốt ngày`
+              : "Thiếu deadline"
+            : undefined,
         source: { speaker: source?.speaker ?? meeting.createdById, at: source?.at ?? "00:00:00", quote: p.quote ?? "" },
       }
     })

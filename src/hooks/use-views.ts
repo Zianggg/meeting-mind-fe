@@ -37,9 +37,9 @@ export function useViews() {
     })
     const pendingReviews = reviews.filter((r) => {
       const m = meetingById.get(r.meetingId)
-      return r.status === "pending" && !!m && access.canManageMeeting(m)
+      return r.status === "pending" && !!m && access.canReviewMeeting(m)
     })
-    const pendingMinutes = meetings.filter((m) => m.phase === "pending_review" && access.canManageMeeting(m))
+    const pendingMinutes = meetings.filter((m) => m.phase === "pending_review" && access.canReviewMeeting(m))
 
     const now = nowTime()
     const upcoming = meetings

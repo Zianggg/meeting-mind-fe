@@ -346,6 +346,10 @@ function useWorkspaceState(initialRole: UiRole) {
       setRecorder(meetingId: string, userId: string | null) {
         remote(() => live.setMeetingRecorder(meetingId, userId), () => reloadMeeting(meetingId))
       },
+      /** Chỉ định người duyệt biên bản và đề xuất AI của cuộc họp. */
+      setApprover(meetingId: string, userId: string | null) {
+        remote(() => live.setMeetingApprover(meetingId, userId), () => reloadWorkspace())
+      },
       /** Phân tích lại bản ghi đang mở để biên bản và đề xuất dùng tên người nói vừa gán. */
       reanalyze(meetingId: string) {
         remote(

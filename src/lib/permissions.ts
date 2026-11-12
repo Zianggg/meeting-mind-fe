@@ -70,6 +70,12 @@ export function createAccess(role: UiRole) {
     meeting.projectId ? canManageProject(meeting.projectId) : meeting.createdById === ME
 
   /**
+   * Duyệt biên bản và đề xuất AI của cuộc họp: PM, Owner/Admin, hoặc người duyệt
+   * được chọn cho cuộc họp (backend trả `canApprove`).
+   */
+  const canReviewMeeting = (meeting: Meeting) => meeting.canApprove ?? canManageMeeting(meeting)
+
+  /**
    * Duyệt / không duyệt biên bản: PM của dự án hoặc Owner/Admin. Thành viên tự
    * tạo cuộc họp ngoài dự án không tự duyệt được (khớp backend).
    */
@@ -116,6 +122,7 @@ export function createAccess(role: UiRole) {
     canManageProject,
     canViewMeeting,
     canManageMeeting,
+    canReviewMeeting,
     canApproveMinutes,
     canRecordMeeting,
     canEditTranscript,

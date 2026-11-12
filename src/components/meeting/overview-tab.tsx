@@ -11,12 +11,12 @@ import { PersonAvatar } from "@/components/shared/person"
 import { Badge } from "@/components/ui/badge"
 import { NativeSelect } from "@/components/ui/native-select"
 import { participantRoleLabel } from "@/lib/data/meetings"
-import { getPerson } from "@/lib/data/people"
+import { ME, getPerson } from "@/lib/data/people"
 import { disciplineLabel, getProject } from "@/lib/data/projects"
 import type { Meeting } from "@/lib/data/types"
 
 export function OverviewTab({ meeting }: { meeting: Meeting }) {
-  const { access, tasks, agendas, setRecorder } = useWorkspace()
+  const { access, tasks, agendas, setRecorder, setApprover } = useWorkspace()
   const { openTask } = useUi()
   const agenda = agendas[meeting.id] ?? []
   const carried = tasks
@@ -98,6 +98,30 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
               </NativeSelect>
               <span className="text-xs text-muted-foreground">
                 Transcript của thư ký mọi người tham dự xem được sau khi PM duyệt; bản ghi của mỗi người chỉ người đó xem.
+              </span>
+            </div>
+          )}
+          {/* Người duyệt: duyệt biên bản và task AI đề xuất của cuộc họp, bên cạnh PM. */}
+          {meeting.serverChecked && meeting.projectId && (access.canManageMeeting(meeting) || meeting.createdById === ME) && (
+            <div className="flex flex-col gap-1.5 border-t px-4.5 py-3 text-[13px]">
+              <span className="font-semibold">Người duyệt biên bản và task</span>
+              <NativeSelect
+                value={meeting.approverId ?? ""}
+                onChange={(e) => {
+                  setApprover(meeting.id, e.target.value || null)
+                  toast.success(e.target.value ? `Đã chọn ${getPerson(e.target.value).name} làm người duyệt` : "Đã bỏ chọn người duyệt")
+                }}
+                aria-label="Người duyệt biên bản và task"
+              >
+                <option value="">PM dự án (mặc định)</option>
+                {meeting.participants.map((p) => (
+                  <option key={p.userId} value={p.userId}>
+                    {getPerson(p.userId).name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <span className="text-xs text-muted-foreground">
+                Dự án chưa có PM mà không chọn ai thì người tạo cuộc họp duyệt.
               </span>
             </div>
           )}

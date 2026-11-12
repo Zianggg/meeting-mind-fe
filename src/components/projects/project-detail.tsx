@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { CalendarDays, CircleCheck, Clock, Users } from "lucide-react"
 import { toast } from "sonner"
 
+import { ProjectMembers } from "@/components/projects/project-members"
 import { ProjectSquare, projectStats } from "@/components/projects/projects-list"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -22,8 +23,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useViews } from "@/hooks/use-views"
 import { TODAY, sourceLabel } from "@/lib/data/meetings"
-import { getPerson } from "@/lib/data/people"
-import { disciplineLabel, getProject, minutesTemplates, projectStatusLabel } from "@/lib/data/projects"
+import { ME } from "@/lib/data/people"
+import { getProject, minutesTemplates, projectStatusLabel } from "@/lib/data/projects"
 import { shortDate } from "@/lib/format"
 
 export function ProjectDetail({ id }: { id: string }) {
@@ -196,35 +197,14 @@ export function ProjectDetail({ id }: { id: string }) {
                 </Button>
               )}
             </PanelHeader>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Thành viên</TableHead>
-                  <TableHead>Vai trò chuyên môn</TableHead>
-                  <TableHead>Quyền</TableHead>
-                  <TableHead>Task đang mở</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {project.members.map((m) => (
-                  <TableRow key={m.userId}>
-                    <TableCell>
-                      <span className="inline-flex items-center gap-2.5 font-semibold">
-                        <PersonAvatar id={m.userId} />
-                        {getPerson(m.userId).fullName}
-                      </span>
-                    </TableCell>
-                    <TableCell>{m.discipline ? disciplineLabel[m.discipline] : "—"}</TableCell>
-                    <TableCell>
-                      <Badge variant={m.role === "PM" ? "info" : "default"}>{m.role}</Badge>
-                    </TableCell>
-                    <TableCell>{ptasks.filter((t) => t.assigneeId === m.userId && t.status !== "done").length}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <ProjectMembers
+              project={project}
+              tasks={ptasks}
+              canEdit={project.createdById === ME || access.isAdmin}
+            />
             <p className="border-t px-4.5 py-3 text-xs text-muted-foreground">
-              Quyền và vai trò chuyên môn là hai trục riêng. AI có thể gợi ý vai trò chuyên môn nhưng không bao giờ đổi quyền.
+              Quyền và vai trò chuyên môn là hai trục riêng. AI có thể gợi ý vai trò chuyên môn nhưng không bao giờ đổi quyền. Chỉ
+              người tạo dự án (và Owner/Admin) sửa hoặc xoá được thành viên.
             </p>
           </Panel>
         </TabsContent>

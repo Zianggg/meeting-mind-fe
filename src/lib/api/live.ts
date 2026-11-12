@@ -493,6 +493,8 @@ export type NewMeetingInput = {
   agenda?: AgendaItem[]
   /** Người ghi âm chính (thư ký); transcript của người này ai tham dự cũng xem được. */
   recorderId?: string | null
+  /** Người duyệt biên bản và đề xuất AI của cuộc họp. */
+  approverId?: string | null
 }
 
 export async function createMeeting(input: NewMeetingInput): Promise<string> {
@@ -509,6 +511,7 @@ export async function createMeeting(input: NewMeetingInput): Promise<string> {
       participantIds: input.participantIds.map((id) => toApiUser(id)!),
       agenda: input.agenda,
       recorderId: toApiUser(input.recorderId) ?? undefined,
+      approverId: toApiUser(input.approverId) ?? undefined,
     },
   })
   return meeting._id
@@ -636,6 +639,10 @@ export const retryProcessing = (meetingId: string) =>
 /** Chỉ định người ghi âm chính (thư ký); `null` thì bỏ chỉ định. */
 export const setMeetingRecorder = (meetingId: string, userId: string | null) =>
   api(`/workflow/meetings/${meetingId}/recorder`, { method: "PUT", body: { userId: toApiUser(userId) } })
+
+/** Chỉ định người duyệt biên bản và đề xuất AI của cuộc họp; `null` thì bỏ chỉ định. */
+export const setMeetingApprover = (meetingId: string, userId: string | null) =>
+  api(`/workflow/meetings/${meetingId}/approver`, { method: "PUT", body: { userId: toApiUser(userId) } })
 
 /* ---------- Giọng nói của tôi ---------- */
 
@@ -917,6 +924,17 @@ export const addProjectMember = (projectId: string, userId: string, role: Projec
     method: "POST",
     body: { userId: toApiUser(userId), role, discipline },
   })
+
+/** Người tạo dự án đổi quyền / vai trò chuyên môn của một thành viên (discipline null: bỏ vai trò). */
+export const updateProjectMember = (
+  projectId: string,
+  userId: string,
+  patch: { role?: ProjectRole; discipline?: Discipline | null }
+) => api(`/workflow/projects/${projectId}/members/${toApiUser(userId)}`, { method: "PUT", body: patch })
+
+/** Người tạo dự án xoá một thành viên khỏi dự án. */
+export const removeProjectMember = (projectId: string, userId: string) =>
+  api(`/workflow/projects/${projectId}/members/${toApiUser(userId)}`, { method: "DELETE" })
 
 /** Người đã có tài khoản được thêm ngay; email chưa có tài khoản thì nhận mail mời (`invited`). */
 export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>

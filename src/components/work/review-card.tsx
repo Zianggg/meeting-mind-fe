@@ -38,7 +38,7 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
   const { access, meetings, clarifications, setReviewStatus, patchReview } = useWorkspace()
   const { openDialog } = useUi()
   const meeting = meetings.find((m) => m.id === review.meetingId)
-  const canAct = !!meeting && access.canManageMeeting(meeting) && review.status === "pending"
+  const canAct = !!meeting && access.canReviewMeeting(meeting) && review.status === "pending"
   const [editing, setEditing] = useState(false)
   const [assignee, setAssignee] = useState(review.assigneeId ?? "")
   const [deadline, setDeadline] = useState(review.deadline ?? "")

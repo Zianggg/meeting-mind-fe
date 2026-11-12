@@ -77,6 +77,9 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   // Người ghi âm chính (thư ký): transcript của người này ai tham dự cũng xem được.
   const [recorder, setRecorder] = useState<string>(ME)
   const recorderId = people.includes(recorder) ? recorder : ""
+  // Người duyệt biên bản và task của cuộc họp; không chọn thì PM dự án duyệt.
+  const [approver, setApprover] = useState<string>("")
+  const approverId = people.includes(approver) ? approver : ""
 
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")
@@ -91,6 +94,7 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
         meetingUrl: link.trim(),
         participantIds: people,
         recorderId: recorderId || null,
+        approverId: approverId || null,
       })
       .then(async (id) => {
         await reloadWorkspace()
@@ -181,6 +185,22 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
           <p className="mt-1 text-xs text-muted-foreground">
             Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó xem (PM xem khi được gửi duyệt). Transcript của
             thư ký thì mọi người tham dự xem được ngay sau khi PM duyệt.
+          </p>
+        </FormField>
+      )}
+      {projectId && (
+        <FormField label="Người duyệt biên bản và task">
+          <NativeSelect value={approverId} onChange={(e) => setApprover(e.target.value)}>
+            <option value="">PM dự án (mặc định)</option>
+            {people.map((id) => (
+              <option key={id} value={id}>
+                {id === ME ? `${getPerson(ME).name} (tôi)` : getPerson(id).name}
+              </option>
+            ))}
+          </NativeSelect>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Người này duyệt biên bản và các task AI đề xuất của cuộc họp, bên cạnh PM. Dự án chưa có PM mà không chọn ai
+            thì người tạo cuộc họp duyệt.
           </p>
         </FormField>
       )}

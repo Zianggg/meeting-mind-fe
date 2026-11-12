@@ -48,7 +48,7 @@ export function WorkPage({ view }: { view: WorkView }) {
   const approveReady = () => {
     const ready = reviews.filter((r) => {
       const m = meetings.find((x) => x.id === r.meetingId)
-      return r.status === "pending" && !r.missing && !r.possibleDuplicate && !!m && access.canManageMeeting(m)
+      return r.status === "pending" && !r.missing && !r.possibleDuplicate && !!m && access.canReviewMeeting(m)
     })
     ready.forEach((r) => setReviewStatus(r.id, "approved"))
     toast(ready.length ? `Đã duyệt ${ready.length} task` : "Không còn task đủ thông tin")

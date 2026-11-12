@@ -47,6 +47,8 @@ export type Project = {
   status: ProjectStatus
   color: string
   members: ProjectMember[]
+  /** Người tạo dự án: người duy nhất (cùng Owner/Admin) sửa, xoá thành viên. */
+  createdById?: string
   jiraKey?: string
   minutesTemplate: string
 }
@@ -95,6 +97,10 @@ export type Meeting = {
   phase: MeetingPhase
   participants: Participant[]
   createdById: string
+  /** Người duyệt biên bản và đề xuất AI được chọn cho cuộc họp (trống: PM dự án). */
+  approverId?: string
+  /** Backend cho biết người đang xem duyệt được biên bản, đề xuất AI của cuộc họp. */
+  canApprove?: boolean
   minutesStatus?: MinutesStatus
   error?: string
   /** `label` thay cho "bước · %" khi không có tiến trình thật, ví dụ cuộc họp đang diễn ra. */
