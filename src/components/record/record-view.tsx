@@ -125,8 +125,10 @@ export function RecordView() {
     setRenaming(null)
   }
 
+  // Câu mới nằm trên cùng: đang xem gần đầu thì giữ ở đầu, đang cuộn xem câu cũ thì để yên.
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight })
+    const el = scrollRef.current
+    if (el && el.scrollTop < 120) el.scrollTo({ top: 0 })
   }, [rec.lines.length, rec.interim])
 
   if (!rec.session) {
@@ -354,7 +356,7 @@ export function RecordView() {
                   Bật phiên âm trực tiếp
                 </Button>
               </EmptyState>
-            ) : rec.lines.length === 0 && !rec.interim && phase !== "recording" ? (
+            ) : rec.lines.length === 0 && rec.past.length === 0 && !rec.interim && phase !== "recording" ? (
               <EmptyState
                 title="Bấm ghi âm để bắt đầu phiên âm"
                 description="Bật “Tự nhận người nói” thì mỗi câu được gắn người theo giọng; tắt thì chọn người đang nói ở trên. Người chưa rõ là “Người nói 1, 2…”, đặt tên được. Bấm vào tên ở một câu để sửa."
@@ -362,7 +364,17 @@ export function RecordView() {
               />
             ) : (
               <>
-                {rec.lines.map((l, i) => (
+                {/* Mới nhất ở trên, cũ ở dưới; cuộn xuống để xem lại, kể cả các lần ghi trước. */}
+                {phase === "recording" &&
+                  (rec.interim ? (
+                    <div className="flex items-start gap-2.5">
+                      <SpeakerChip id={rec.speaker} guests={rec.guests} className="opacity-60" />
+                      <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
+                    </div>
+                  ) : (
+                    <Listening />
+                  ))}
+                {[...rec.lines.entries()].reverse().map(([i, l]) => (
                   <div key={l.id} className="flex animate-rise items-start gap-2.5">
                     <DropdownMenu>
                       <DropdownMenuTrigger
@@ -422,18 +434,22 @@ export function RecordView() {
                     <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}
-                {rec.pendingLines > 0 && (
-                  <p className="text-xs text-muted-foreground italic">Đang chép lời {rec.pendingLines} câu…</p>
-                )}
-                {phase === "recording" &&
-                  (rec.interim ? (
-                    <div className="flex items-start gap-2.5">
-                      <SpeakerChip id={rec.speaker} guests={rec.guests} className="opacity-60" />
-                      <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
-                    </div>
-                  ) : (
-                    <Listening />
-                  ))}
+                {[...rec.past].reverse().map((session) => (
+                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Lần ghi ${session.no}`}>
+                    <h3 className="text-xs font-bold text-muted-foreground">
+                      Lần ghi {session.no} ·{" "}
+                      {new Date(session.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
+                      {session.lines.length} câu
+                    </h3>
+                    {[...session.lines].reverse().map((l, k) => (
+                      <div key={k} className="flex items-start gap-2.5 text-muted-foreground">
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">{l.speaker}</span>
+                        <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
+                        <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
+                      </div>
+                    ))}
+                  </section>
+                ))}
               </>
             )}
           </div>

@@ -10,8 +10,8 @@
  */
 
 const TARGET_RATE = 16000
-/** Giữ bấy nhiêu giây âm thanh gần nhất để cắt đoạn của câu vừa chốt. */
-const KEEP_SECONDS = 30
+/** Giữ bấy nhiêu giây âm thanh gần nhất: đủ cho cửa sổ phiên âm chưa chốt và đoạn của câu vừa chốt. */
+const KEEP_SECONDS = 60
 /** Câu dài hơn thì chỉ lấy đoạn cuối (vân giọng không cần cả câu). */
 const MAX_UTTERANCE_SECONDS = 15
 /** Nhận dạng của trình duyệt báo câu mới hơi muộn so với lúc bắt đầu nói. */
@@ -27,6 +27,9 @@ export const SAME_SPEAKER = 0.3
 export const MIN_SPEAKER_SECONDS = 2
 /** Chỉ gộp cụm lại bấy nhiêu câu gần nhất (~10–15 phút nói) cho nhẹ máy; câu cũ hơn giữ nguyên. */
 export const RECLUSTER_LIMIT = 150
+
+/** Dưới mức này coi như micro im lặng hẳn (không cần gửi đi phiên âm). */
+const SOUND_FLOOR = 0.003
 
 /** Phát hiện câu nói theo năng lượng: đủ cho cắt câu khi phiên âm bằng máy chủ. */
 const VAD_FRAME_SECONDS = 0.03
@@ -48,6 +51,8 @@ export class AudioTail {
   onUtterance: ((from: number, to: number) => void) | null = null
   /** Bắt đầu / thôi nói (để giao diện hiện "đang nói…"). */
   onSpeech: ((active: boolean) => void) | null = null
+  /** Lần gần nhất micro có tiếng (không hoàn toàn im lặng), theo `now()`. */
+  lastSoundAt = 0
   private floor = 0.005
   private loud = 0
   private speechStart: number | null = null
@@ -71,7 +76,10 @@ export class AudioTail {
       this.chunks.push({ end, data })
       const oldest = end - KEEP_SECONDS
       while (this.chunks.length && this.chunks[0].end < oldest) this.chunks.shift()
-      if (this.onUtterance) this.detect(data, end - data.length / ctx.sampleRate)
+      let sum = 0
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i]
+      if (Math.sqrt(sum / data.length) > SOUND_FLOOR) this.lastSoundAt = end
+      this.detect(data, end - data.length / ctx.sampleRate)
     }
     // Node chỉ chạy khi nối tới đầu ra; không chép tín hiệu nên loa im lặng.
     this.source.connect(this.node)
@@ -80,6 +88,11 @@ export class AudioTail {
 
   now() {
     return this.ctx.currentTime
+  }
+
+  /** Mốc bắt đầu của câu đang nói (theo `now()`), hoặc null khi đang im lặng. */
+  get speakingSince() {
+    return this.speechStart
   }
 
   /**
@@ -394,4 +407,45 @@ export function relabelLines<L extends { id: number; speakerId: string; manual?:
     }
     return last && last !== l.speakerId ? { ...l, speakerId: last } : l
   })
+}
+
+/** Một câu máy chủ chép được trong cửa sổ, mốc theo đồng hồ `AudioTail.now()`. */
+export type WindowSegment = { start: number; end: number; text: string }
+/** Đã chốt tới đâu, và các câu đang nói dở của lượt trước. */
+export type WindowState = { committed: number; pending: WindowSegment[] }
+
+/** Câu kết thúc sát cuối cửa sổ hơn chừng này thì coi như còn đang nói, chưa chốt. */
+const WINDOW_GUARD_SECONDS = 1
+
+/**
+ * Chốt câu sau mỗi lượt phiên âm cửa sổ [from, now] (phiên âm trực tiếp):
+ * - câu kết thúc trước cuối cửa sổ ít nhất WINDOW_GUARD_SECONDS là đã nói xong → chốt;
+ * - câu dở của lượt trước mà lượt này không chép lại (cửa sổ ngắn lại, mất ngữ
+ *   cảnh) thì chốt bản của lượt trước, không để rơi mất;
+ * - cửa sổ đã dài tối đa mà chưa chốt được gì thì chốt hết trừ câu cuối;
+ * - không có tiếng nói thì bỏ qua phần im lặng.
+ */
+export function commitWindow(
+  state: WindowState,
+  segments: WindowSegment[],
+  from: number,
+  now: number,
+  maxWindow = 28
+): { state: WindowState; lines: WindowSegment[] } {
+  const lines: WindowSegment[] = []
+  let committed = state.committed
+  let segs = segments
+  const last = state.pending.at(-1)
+  if (last && (!segs.length || segs[0].start >= last.end - 0.3)) {
+    lines.push(...state.pending)
+    committed = Math.max(committed, last.end)
+    segs = segs.filter((x) => x.start >= committed - 0.3)
+  }
+  let final = segs.filter((x) => x.end <= now - WINDOW_GUARD_SECONDS)
+  if (!final.length && segs.length && now - from >= maxWindow - 0.1) final = segs.length > 1 ? segs.slice(0, -1) : segs
+  lines.push(...final)
+  if (final.length) committed = final.at(-1)!.end
+  const pending = segs.filter((x) => !final.includes(x))
+  if (!segs.length) committed = Math.max(committed, now - 2)
+  return { state: { committed, pending }, lines }
 }

@@ -65,7 +65,8 @@ export type ParticipantRole = "host" | "secretary" | "presenter" | "approver" | 
  * - bot_scheduled  → status=scheduled, có bot_session queued
  * - processing     → status=ended, processing_jobs đang chạy
  * - failed         → processing_jobs failed
- * - pending_review → có biên bản nháp/chờ duyệt hoặc review_batch pending
+ * - draft          → biên bản nháp của thư ký, chưa gửi duyệt
+ * - pending_review → biên bản đã gửi, chờ duyệt
  * - completed      → biên bản đã duyệt
  */
 export type MeetingPhase =
@@ -73,6 +74,7 @@ export type MeetingPhase =
   | "bot_scheduled"
   | "processing"
   | "failed"
+  | "draft"
   | "pending_review"
   | "completed"
 

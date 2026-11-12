@@ -149,7 +149,23 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
         </Button>
       </>
     )
-  else if (canRecord(meeting, access)) actions = <RecordActions meeting={meeting} />
+  else if (canRecord(meeting, access))
+    actions = (
+      <>
+        {/* Thư ký gửi biên bản nháp của mình cho người duyệt ngay từ đầu trang. */}
+        {can?.submit && (
+          <Button
+            onClick={() => {
+              setMinutesStatus(meeting.id, "pending_approval")
+              toast("Đã gửi duyệt")
+            }}
+          >
+            Gửi duyệt
+          </Button>
+        )}
+        <RecordActions meeting={meeting} />
+      </>
+    )
   else if (meeting.phase === "scheduled")
     actions = (
       <Badge variant="info">

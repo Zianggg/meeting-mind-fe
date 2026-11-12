@@ -408,6 +408,8 @@ export type MeetingRecordInfo = {
   createdAt: string | null
   /** Người ghi là thư ký (người được chỉ định ghi âm). */
   designated: boolean
+  /** Lần ghi âm thứ mấy của người ghi này trong cuộc họp (từ 1). */
+  recordingNo: number
   /** Nguồn của biên bản đã duyệt. */
   official: boolean
   mine: boolean
@@ -568,6 +570,35 @@ export async function transcribeLiveUtterance(meetingId: string, wav: Blob) {
     seconds: res.seconds ?? 0,
     matchedUser: res.match ? toUiUser(res.match.userId) : null,
   }
+}
+
+/**
+ * Phiên âm trực tiếp kiểu cửa sổ trượt: phần âm thanh chưa chốt (wav) → các câu
+ * kèm mốc (giây từ đầu đoạn gửi lên). Người nói nhận sau bằng identifyLiveSpeaker.
+ */
+export async function transcribeLiveWindow(meetingId: string, wav: Blob) {
+  const form = new FormData()
+  form.append("audio", wav, "cua-so.wav")
+  const res = await api<{ segments: { start: number; end: number; text: string }[] }>("/meeting-processing/live-window", {
+    method: "POST",
+    body: form,
+    meetingId,
+  })
+  return res.segments ?? []
+}
+
+/**
+ * Ghép tâm giọng của từng "Người nói N" với người tham dự đã đăng ký giọng.
+ * Tâm của nhiều câu ổn định hơn từng câu lẻ, nên nhận ra người mà so từng câu
+ * không đủ ngưỡng. Trả về khoá → id người (phía giao diện).
+ */
+export async function matchLiveVoices(meetingId: string, voices: Record<string, number[]>) {
+  const res = await api<{ matches: Record<string, { userId: string; score: number }> }>("/meeting-processing/live-voices", {
+    method: "POST",
+    body: { voices },
+    meetingId,
+  })
+  return Object.fromEntries(Object.entries(res.matches ?? {}).map(([key, m]) => [key, toUiUser(m.userId)]))
 }
 
 /* ---------- Biên bản ---------- */

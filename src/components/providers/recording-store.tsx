@@ -6,8 +6,18 @@ import { toast } from "sonner"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
 import * as live from "@/lib/api/live"
-import { ME } from "@/lib/data/people"
-import { AudioTail, encodeWav, relabelLines, unit, type Voice } from "@/lib/live-speaker"
+import { ME, getPerson } from "@/lib/data/people"
+import { appendLiveHistory, loadLiveHistory, type PastSession } from "@/lib/live-history"
+import {
+  AudioTail,
+  commitWindow,
+  encodeWav,
+  relabelLines,
+  unit,
+  type Voice,
+  type WindowSegment,
+  type WindowState,
+} from "@/lib/live-speaker"
 import type { Meeting, NoteType } from "@/lib/data/types"
 import { hhmmss } from "@/lib/format"
 
@@ -41,6 +51,10 @@ const guestNo = (n: number): GuestSpeaker => ({ key: `${GUEST_PREFIX}${n}`, name
 const guestNumber = (key: string) => Number(key.slice(GUEST_PREFIX.length))
 /** Chưa đặt tên riêng: vẫn là "Người nói N". */
 const unnamed = (g: GuestSpeaker) => g.name === guestNo(guestNumber(g.key)).name
+
+/** Phiên âm bằng máy chủ: mỗi chừng này gửi phần âm thanh chưa chốt, dài tối đa chừng kia. */
+const WINDOW_STEP_MS = 3000
+const WINDOW_SECONDS = 28
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
 function pickMimeType() {
@@ -84,6 +98,9 @@ function useRecordingState() {
   const [notes, setNotes] = useState<SessionNote[]>([])
   const [liveTranscript, setLiveTranscript] = useState(false)
   const [lines, setLines] = useState<LiveLine[]>([])
+  // Lời phiên âm trực tiếp của các lần ghi trước trong cuộc họp này.
+  const [past, setPast] = useState<PastSession[]>([])
+  const startedAtRef = useRef("")
   const [interim, setInterim] = useState("")
   const [guests, setGuests] = useState<GuestSpeaker[]>([guestNo(1)])
   const [finishing, setFinishing] = useState<Finishing | null>(null)
@@ -97,8 +114,6 @@ function useRecordingState() {
    * không ra ngoài) hoặc nhận dạng của trình duyệt (Chrome/Edge, chữ hiện ngay).
    */
   const [liveSource, setLiveSource] = useState<"server" | "browser">("server")
-  // Số câu đang chờ máy chủ chép lời.
-  const [pendingLines, setPendingLines] = useState(0)
   const autoRef = useRef(true)
   const tailRef = useRef<AudioTail | null>(null)
   const linesRef = useRef<LiveLine[]>([])
@@ -185,6 +200,55 @@ function useRecordingState() {
     }
   }, [newGuest])
 
+  // Lần ghép giọng gần nhất đã gửi những cụm nào (khoá:số câu), để không gửi lại y hệt.
+  const matchedSignatureRef = useRef("")
+
+  /**
+   * Nhận tên người đã đăng ký giọng cho từng "Người nói N": gửi tâm giọng của
+   * cả cụm câu lên máy chủ so với mẫu giọng người tham dự. Từng câu lẻ thường
+   * không đủ giống mẫu, nhưng cả cụm thì đủ — như cách bản chính thức nhận người.
+   */
+  const matchClusters = useCallback(async () => {
+    const meetingId = sessionRef.current?.meetingId
+    if (!meetingId || !autoRef.current) return
+    const clusters = new Map<string, { sum: number[]; seconds: number; ids: number[] }>()
+    for (const l of linesRef.current) {
+      const v = voicesRef.current.get(l.id)
+      if (!v || l.manual || v.matchedUser || !l.speakerId.startsWith(GUEST_PREFIX)) continue
+      const c = clusters.get(l.speakerId)
+      if (c) {
+        c.sum = c.sum.map((x, i) => x + v.vector[i])
+        c.seconds += v.seconds
+        c.ids.push(l.id)
+      } else clusters.set(l.speakerId, { sum: v.vector, seconds: v.seconds, ids: [l.id] })
+    }
+    // Dưới ~3 giây giọng nói thì tâm giọng chưa đủ tin để gắn tên người.
+    const ready = [...clusters].filter(([, c]) => c.seconds >= 3)
+    const signature = ready.map(([key, c]) => `${key}:${c.ids.length}`).join(",")
+    if (!ready.length || signature === matchedSignatureRef.current) return
+    matchedSignatureRef.current = signature
+    try {
+      const matches = await live.matchLiveVoices(
+        meetingId,
+        Object.fromEntries(ready.map(([key, c]) => [key, c.sum.map((x) => Math.round(x * 1e4) / 1e4)]))
+      )
+      if (sessionRef.current?.meetingId !== meetingId) return
+      let changed = false
+      for (const [key, c] of ready) {
+        const userId = matches[key]
+        if (!userId) continue
+        for (const id of c.ids) {
+          const v = voicesRef.current.get(id)
+          if (v) voicesRef.current.set(id, { ...v, matchedUser: userId })
+        }
+        changed = true
+      }
+      if (changed) relabel()
+    } catch {
+      // Không ghép được thì vẫn là "Người nói N"; bản chính thức ghép lại sau.
+    }
+  }, [relabel])
+
   /**
    * Vân giọng của một câu (nhận dạng của trình duyệt) rồi gắn lại người nói.
    * Lỗi mạng hay câu quá ngắn thì giữ người đang chọn, không báo lỗi giữa cuộc họp.
@@ -201,60 +265,85 @@ function useRecordingState() {
           if (!embedding || sessionRef.current?.meetingId !== meetingId) return
           voicesRef.current.set(lineId, { vector: unit(embedding), seconds, matchedUser })
           relabel()
+          await matchClusters()
         } catch {
           // Bỏ qua: vẫn gắn người đang chọn, người ghi sửa tay được.
         }
       })
     },
-    [relabel]
+    [relabel, matchClusters]
   )
 
   // Phiên âm trực tiếp: chỉ chạy khi đang ghi. Trình duyệt tự dừng nhận dạng sau
   // một lúc im lặng nên cần khởi động lại; bản chính thức vẫn do Whisper làm sau.
   /**
-   * Phiên âm bằng máy chủ: trình duyệt tự cắt câu theo khoảng lặng (AudioTail),
-   * gửi từng câu; máy chủ trả chữ và vân giọng, câu hiện kèm người nói.
+   * Phiên âm bằng máy chủ kiểu cửa sổ trượt: vài giây một lần gửi phần âm thanh
+   * chưa chốt (tối đa WINDOW_SECONDS), máy chủ chép lời như bản chính thức và
+   * trả các câu kèm mốc. Câu đã nói xong thì chốt thành dòng (rồi nhận người nói
+   * theo giọng), câu đang nói hiện dần. Trước đây trình duyệt tự cắt câu theo
+   * năng lượng rồi gửi từng câu: có tiếng ồn nền là cắt ngang chữ, mất hơn nửa lời.
    */
-  const serverUtterance = useCallback(
-    (from: number, to: number) => {
-      const tail = tailRef.current
-      const meetingId = sessionRef.current?.meetingId
-      if (!tail || !meetingId) return
-      const pcm = tail.slice(from, to)
-      if (pcm.length < 8000) return
-      const at = hhmmss(Math.max(0, elapsedSeconds() - Math.round(tail.now() - from)))
-      const wav = encodeWav(pcm)
-      setPendingLines((n) => n + 1)
-      queueRef.current = queueRef.current.then(async () => {
-        try {
-          const { text, embedding, seconds, matchedUser } = await live.transcribeLiveUtterance(meetingId, wav)
-          if (!text || sessionRef.current?.meetingId !== meetingId) return
-          const line: LiveLine = { id: ++lineSeqRef.current, text, at, speakerId: speakerRef.current }
-          if (embedding) voicesRef.current.set(line.id, { vector: unit(embedding), seconds, matchedUser })
-          linesRef.current = [...linesRef.current, line]
-          setLines(linesRef.current)
-          if (embedding) relabel()
-        } catch {
-          // Mất một câu xem nhanh không sao: bản chính thức phiên âm lại cả bản ghi.
-        } finally {
-          setPendingLines((n) => Math.max(0, n - 1))
-        }
-      })
-    },
-    [elapsedSeconds, relabel]
-  )
-
   useEffect(() => {
     const tail = tailRef.current
     if (!liveTranscript || phase !== "recording" || liveSource !== "server" || !tail) return
-    tail.onUtterance = serverUtterance
-    tail.onSpeech = (active) => setInterim(active ? "đang nói…" : "")
+    let state: WindowState = { committed: tail.now(), pending: [] }
+    let busy = false
+    let stopped = false
+    const emit = (segments: WindowSegment[]) => {
+      for (const seg of segments) {
+        const at = hhmmss(Math.max(0, elapsedSeconds() - Math.round(tail.now() - seg.start)))
+        const line: LiveLine = { id: ++lineSeqRef.current, text: seg.text, at, speakerId: speakerRef.current }
+        linesRef.current = [...linesRef.current, line]
+        if (autoRef.current) identify(line.id, tail.slice(seg.start - 0.1, seg.end + 0.1))
+      }
+      if (segments.length) setLines(linesRef.current)
+    }
+    const tick = () => {
+      const meetingId = sessionRef.current?.meetingId
+      if (busy || !meetingId) return
+      const now = tail.now()
+      const from = Math.max(state.committed, now - WINDOW_SECONDS)
+      if (now - from < 1) return
+      // Từ lúc chốt tới giờ hoàn toàn im lặng: khỏi gửi.
+      if (!state.pending.length && tail.lastSoundAt < from) {
+        state = { ...state, committed: Math.max(state.committed, now - 1) }
+        return
+      }
+      busy = true
+      live
+        .transcribeLiveWindow(meetingId, encodeWav(tail.slice(from, now)))
+        .then((segments) => {
+          if (stopped) return
+          const next = commitWindow(
+            state,
+            segments.map((x) => ({ start: from + x.start, end: from + x.end, text: x.text })),
+            from,
+            now
+          )
+          state = next.state
+          emit(next.lines)
+          setInterim(state.pending.map((x) => x.text).join(" "))
+        })
+        .catch(() => {
+          // Mất một lượt xem nhanh không sao: lượt sau gửi lại phần chưa chốt.
+        })
+        .finally(() => {
+          busy = false
+        })
+    }
+    const timer = setInterval(tick, WINDOW_STEP_MS)
+    tail.onSpeech = (active) => {
+      if (active && !state.pending.length) setInterim("đang nói…")
+    }
     return () => {
-      tail.onUtterance = null
+      stopped = true
+      clearInterval(timer)
+      // Tạm dừng / kết thúc: câu đang nói dở giữ bản chép gần nhất.
+      emit(state.pending)
       tail.onSpeech = null
       setInterim("")
     }
-  }, [liveTranscript, phase, liveSource, serverUtterance])
+  }, [liveTranscript, phase, liveSource, identify, elapsedSeconds])
 
   useEffect(() => {
     const Ctor = speechRecognitionCtor()
@@ -311,7 +400,24 @@ function useRecordingState() {
     setStream(null)
   }
 
+  /** Cất lời phiên âm trực tiếp của lần ghi vừa xong vào lịch sử cuộc họp. */
+  const archiveLines = () => {
+    const meetingId = sessionRef.current?.meetingId
+    if (!meetingId || !linesRef.current.length) return
+    const nameOf = (id: string) =>
+      id.startsWith(GUEST_PREFIX) ? (guestsRef.current.find((g) => g.key === id)?.name ?? "Người nói") : getPerson(id).name
+    setPast(
+      appendLiveHistory(
+        meetingId,
+        startedAtRef.current || new Date().toISOString(),
+        linesRef.current.map((l) => ({ text: l.text, at: l.at, speaker: nameOf(l.speakerId) }))
+      )
+    )
+  }
+
   const reset = useCallback(() => {
+    archiveLines()
+    linesRef.current = []
     releaseMic()
     recorderRef.current = null
     chunksRef.current = []
@@ -327,6 +433,7 @@ function useRecordingState() {
     guestsRef.current = [guestNo(1)]
     setGuests(guestsRef.current)
     voicesRef.current.clear()
+    matchedSignatureRef.current = ""
     utteranceStartRef.current = null
     setSession(null)
     setPhase("idle")
@@ -359,6 +466,7 @@ function useRecordingState() {
       notes,
       liveTranscript,
       lines,
+      past,
       interim,
       speaker,
       guests,
@@ -374,7 +482,9 @@ function useRecordingState() {
       prepare(meeting: Meeting, deviceId: string, micLabel: string) {
         if (phase !== "idle" && phase !== "ready") return toast.error("Đang có một bản ghi chưa xong")
         setSession({ meetingId: meeting.id, title: meeting.title, deviceId, micLabel })
+        setPast(loadLiveHistory(meeting.id))
         setNotes([])
+        linesRef.current = []
         setLines([])
         guestsRef.current = [guestNo(1)]
         setGuests(guestsRef.current)
@@ -391,8 +501,16 @@ function useRecordingState() {
         if (!navigator.mediaDevices?.getUserMedia) return toast.error("Trình duyệt chỉ cho ghi âm trên trang HTTPS")
         let media: MediaStream
         try {
+          // Ghi cuộc họp cần thu mọi tiếng trong phòng, kể cả tiếng phát từ loa
+          // (người họp từ xa): khử vọng của trình duyệt xoá tiếng loa, khử ồn làm
+          // mất giọng người ngồi xa micro. Chỉ giữ tự chỉnh âm lượng.
           media = await navigator.mediaDevices.getUserMedia({
-            audio: session.deviceId ? { deviceId: { exact: session.deviceId } } : true,
+            audio: {
+              ...(session.deviceId ? { deviceId: { exact: session.deviceId } } : {}),
+              echoCancellation: false,
+              noiseSuppression: false,
+              autoGainControl: true,
+            },
           })
         } catch (err) {
           toast.error("Không mở được micro", { description: err instanceof Error ? err.message : String(err) })
@@ -416,6 +534,7 @@ function useRecordingState() {
         recorderRef.current = recorder
         elapsedRef.current = 0
         resumedAtRef.current = Date.now()
+        startedAtRef.current = new Date().toISOString()
         setStream(media)
         setSeconds(0)
         setPhase("recording")
@@ -442,7 +561,6 @@ function useRecordingState() {
       setLiveTranscript,
       liveSource,
       setLiveSource,
-      pendingLines,
       autoSpeaker,
 
       /** Bật/tắt tự nhận người nói theo giọng. */
@@ -553,9 +671,9 @@ function useRecordingState() {
       notes,
       liveTranscript,
       liveSource,
-      pendingLines,
       autoSpeaker,
       lines,
+      past,
       interim,
       speaker,
       guests,

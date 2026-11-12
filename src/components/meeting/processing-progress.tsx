@@ -23,7 +23,7 @@ export type FinishStage = 0 | 1 | 3 | 5
 
 export function stageOf(meeting: Meeting | undefined): FinishStage {
   if (!meeting) return 1
-  if (meeting.phase === "pending_review" || meeting.phase === "completed") return 5
+  if (meeting.phase === "draft" || meeting.phase === "pending_review" || meeting.phase === "completed") return 5
   if (meeting.processing?.label === "Đang họp") return 0
   if (meeting.processing?.step === 2) return 3
   return 1

@@ -25,6 +25,7 @@ export const phaseMeta: Record<MeetingPhase, { label: string; tone: "info" | "ai
   bot_scheduled: { label: "Bot đã lên lịch", tone: "info" },
   processing: { label: "Đang xử lý", tone: "ai" },
   failed: { label: "Lỗi", tone: "bad" },
+  draft: { label: "Chưa gửi duyệt", tone: "info" },
   pending_review: { label: "Chờ duyệt", tone: "warn" },
   completed: { label: "Đã hoàn tất", tone: "ok" },
 }
