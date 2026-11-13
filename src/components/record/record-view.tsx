@@ -153,9 +153,9 @@ export function RecordView() {
   const pastNode = (
     <>
                 {inOrder(rec.past).map((session) => (
-                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Lần ghi ${session.no}`}>
+                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Phiên ghi âm ${session.no}`}>
                     <h3 className="text-xs font-bold text-muted-foreground">
-                      Lần ghi {session.no} ·{" "}
+                      Phiên ghi âm {session.no} ·{" "}
                       {new Date(session.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
                       {session.lines.length} câu
                     </h3>
