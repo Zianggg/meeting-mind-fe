@@ -13,9 +13,9 @@ const statusTag: Record<string, string> = {
   approved: "Đã duyệt",
 }
 
-/** Ghi âm nhiều lần thì đánh số: "Bản ghi của tôi 2". */
-const recordName = (r: MeetingRecordInfo, many: boolean) =>
-  `${r.mine ? "Bản ghi của tôi" : r.recordedByName}${many ? ` ${r.recordingNo}` : ""}`
+/** Mỗi lần ghi âm là một phiên, đánh số theo thứ tự ghi của người đó: "Phiên ghi âm 2". */
+const recordName = (r: MeetingRecordInfo) =>
+  r.mine ? `Phiên ghi âm ${r.recordingNo} của tôi` : `${r.recordedByName} · phiên ghi âm ${r.recordingNo}`
 
 /**
  * Các bản ghi của cuộc họp mình xem được — mỗi người ghi âm một bản: của mình,
@@ -45,7 +45,7 @@ export function RecordPicker({ meeting }: { meeting: Meeting }) {
                 : "bg-background text-foreground hover:bg-muted"
             )}
           >
-            {recordName(r, rec.list.filter((x) => x.recordedById === r.recordedById).length > 1)}
+            {recordName(r)}
             {r.official ? (
               <Badge variant="ok" dot={false}>
                 Đã duyệt

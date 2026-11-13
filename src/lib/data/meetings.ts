@@ -26,6 +26,7 @@ export const phaseMeta: Record<MeetingPhase, { label: string; tone: "info" | "ai
   processing: { label: "Đang xử lý", tone: "ai" },
   failed: { label: "Lỗi", tone: "bad" },
   draft: { label: "Chưa gửi duyệt", tone: "info" },
+  awaiting_minutes: { label: "Chờ biên bản", tone: "info" },
   pending_review: { label: "Chờ duyệt", tone: "warn" },
   completed: { label: "Đã hoàn tất", tone: "ok" },
 }

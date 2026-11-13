@@ -43,7 +43,7 @@ function matchesView(m: Meeting, view: MeetingsView, status: string) {
     case "upcoming":
       return m.phase === "scheduled" || m.phase === "bot_scheduled"
     case "pending":
-      return m.phase === "pending_review" || m.phase === "draft"
+      return m.phase === "pending_review" || m.phase === "draft" || m.phase === "awaiting_minutes"
     case "completed":
       return m.phase === "completed"
     case "personal":

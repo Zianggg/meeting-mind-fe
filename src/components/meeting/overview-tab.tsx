@@ -24,6 +24,10 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
     .slice(0, 4)
   const project = getProject(meeting.projectId)
 
+  const secretaryId = meeting.participants.find((p) => p.role === "secretary")?.userId
+  // Backend cho người quản lý dự án và người tạo cuộc họp đổi thư ký.
+  const canSetRecorder = access.canManageMeeting(meeting) || meeting.createdById === ME
+
   return (
     <div className="grid gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
       <div className="flex flex-col gap-4.5">
@@ -77,12 +81,21 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
               )
             })}
           </RowList>
-          {/* Thư ký: transcript của người này ai tham dự cũng xem được trước khi duyệt. */}
-          {meeting.serverChecked && access.canManageMeeting(meeting) && meeting.sourceType !== "meeting_link" && (
+          {/* Thư ký: transcript của người này ai tham dự cũng xem được sau khi duyệt. Ai xem
+              cuộc họp cũng thấy thư ký là ai; người quản lý và người tạo cuộc họp đổi được. */}
+          {meeting.serverChecked && meeting.sourceType !== "meeting_link" && !canSetRecorder && (
+            <div className="flex items-center justify-between gap-3 border-t px-4.5 py-3 text-[13px]">
+              <span className="font-semibold">Thư ký ghi âm cuộc họp</span>
+              <span className={secretaryId ? "font-medium" : "text-muted-foreground"}>
+                {secretaryId ? getPerson(secretaryId).name : "Chưa chỉ định"}
+              </span>
+            </div>
+          )}
+          {meeting.serverChecked && canSetRecorder && meeting.sourceType !== "meeting_link" && (
             <div className="flex flex-col gap-1.5 border-t px-4.5 py-3 text-[13px]">
-              <span className="font-semibold">Người ghi âm chính (thư ký)</span>
+              <span className="font-semibold">Thư ký ghi âm cuộc họp</span>
               <NativeSelect
-                value={meeting.participants.find((p) => p.role === "secretary")?.userId ?? ""}
+                value={secretaryId ?? ""}
                 onChange={(e) => {
                   setRecorder(meeting.id, e.target.value || null)
                   toast.success(e.target.value ? `Đã chỉ định ${getPerson(e.target.value).name} ghi âm chính` : "Đã bỏ chỉ định thư ký")

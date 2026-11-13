@@ -16,7 +16,9 @@ export function canRecord(meeting: Meeting, access: Access) {
   return (
     access.canRecordMeeting(meeting) &&
     (meeting.sourceType === "in_person" || meeting.sourceType === "upload") &&
-    meeting.phase !== "completed" &&
+    // Xử lý xong vẫn ghi tiếp được (mỗi lần ghi là một phiên ghi âm riêng); chỉ
+    // khi biên bản đã được duyệt thì cuộc họp mới khép lại.
+    meeting.minutesStatus !== "approved" &&
     meeting.phase !== "bot_scheduled"
   )
 }

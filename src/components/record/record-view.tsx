@@ -125,11 +125,51 @@ export function RecordView() {
     setRenaming(null)
   }
 
-  // Câu mới nằm trên cùng: đang xem gần đầu thì giữ ở đầu, đang cuộn xem câu cũ thì để yên.
+  // Lời phiên âm hiện theo thời gian (sớm nhất ở trên); bấm nút để đảo "mới nhất ở trên".
+  const [newestFirst, setNewestFirst] = useState(false)
+  // Câu mới hiện ra: đang xem ở cuối danh sách thì cuộn theo, đang cuộn xem câu cũ thì để yên.
   useEffect(() => {
     const el = scrollRef.current
-    if (el && el.scrollTop < 120) el.scrollTo({ top: 0 })
-  }, [rec.lines.length, rec.interim])
+    if (!el) return
+    if (newestFirst) {
+      if (el.scrollTop < 120) el.scrollTo({ top: 0 })
+    } else if (el.scrollHeight - el.scrollTop - el.clientHeight < 160) {
+      el.scrollTo({ top: el.scrollHeight })
+    }
+  }, [rec.lines.length, rec.interim, newestFirst])
+
+  // Thứ tự hiển thị lời phiên âm: theo thời gian (mặc định) hoặc mới nhất ở trên.
+  const inOrder = <T,>(items: T[]) => (newestFirst ? [...items].reverse() : items)
+  const interimNode =
+    rec.phase === "recording" &&
+    (rec.interim ? (
+      <div className="flex items-start gap-2.5">
+        <SpeakerChip id={rec.speaker} guests={rec.guests} className="opacity-60" />
+        <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
+      </div>
+    ) : (
+      <Listening />
+    ))
+  const pastNode = (
+    <>
+                {inOrder(rec.past).map((session) => (
+                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Lần ghi ${session.no}`}>
+                    <h3 className="text-xs font-bold text-muted-foreground">
+                      Lần ghi {session.no} ·{" "}
+                      {new Date(session.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
+                      {session.lines.length} câu
+                    </h3>
+                    {inOrder(session.lines).map((l, k) => (
+                      <div key={k} className="flex items-start gap-2.5 text-muted-foreground">
+                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">{l.speaker}</span>
+                        <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
+                        <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
+                      </div>
+                    ))}
+                  </section>
+                ))}
+    </>
+  )
 
   if (!rec.session) {
     return (
@@ -271,6 +311,15 @@ export function RecordView() {
                 Trình duyệt
               </option>
             </NativeSelect>
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-pressed={newestFirst}
+              title="Đổi thứ tự hiển thị lời phiên âm"
+              onClick={() => setNewestFirst((v) => !v)}
+            >
+              {newestFirst ? "Mới nhất ở trên" : "Theo thời gian"}
+            </Button>
             <Badge variant={rec.liveTranscript ? "ok" : "default"}>{rec.liveTranscript ? "Đang bật" : "Đang tắt"}</Badge>
             <Switch
               checked={rec.liveTranscript}
@@ -364,17 +413,10 @@ export function RecordView() {
               />
             ) : (
               <>
-                {/* Mới nhất ở trên, cũ ở dưới; cuộn xuống để xem lại, kể cả các lần ghi trước. */}
-                {phase === "recording" &&
-                  (rec.interim ? (
-                    <div className="flex items-start gap-2.5">
-                      <SpeakerChip id={rec.speaker} guests={rec.guests} className="opacity-60" />
-                      <p className="min-w-0 flex-1 pt-0.5 text-muted-foreground italic">{rec.interim}</p>
-                    </div>
-                  ) : (
-                    <Listening />
-                  ))}
-                {[...rec.lines.entries()].reverse().map(([i, l]) => (
+                {/* Mặc định theo thời gian: câu sớm nhất ở trên, câu mới nối xuống dưới (các lần
+                    ghi trước nằm trên cùng). Đảo lại bằng nút "Mới nhất ở trên". */}
+                {newestFirst ? interimNode : pastNode}
+                {inOrder([...rec.lines.entries()]).map(([i, l]) => (
                   <div key={l.id} className="flex animate-rise items-start gap-2.5">
                     <DropdownMenu>
                       <DropdownMenuTrigger
@@ -434,22 +476,7 @@ export function RecordView() {
                     <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}
-                {[...rec.past].reverse().map((session) => (
-                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Lần ghi ${session.no}`}>
-                    <h3 className="text-xs font-bold text-muted-foreground">
-                      Lần ghi {session.no} ·{" "}
-                      {new Date(session.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
-                      {session.lines.length} câu
-                    </h3>
-                    {[...session.lines].reverse().map((l, k) => (
-                      <div key={k} className="flex items-start gap-2.5 text-muted-foreground">
-                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">{l.speaker}</span>
-                        <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
-                        <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
-                      </div>
-                    ))}
-                  </section>
-                ))}
+                {newestFirst ? pastNode : interimNode}
               </>
             )}
           </div>

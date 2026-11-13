@@ -68,6 +68,7 @@ export type ParticipantRole = "host" | "secretary" | "presenter" | "approver" | 
  * - processing     → status=ended, processing_jobs đang chạy
  * - failed         → processing_jobs failed
  * - draft          → biên bản nháp của thư ký, chưa gửi duyệt
+ * - awaiting_minutes → người khác đã ghi âm; mình chưa có biên bản nào xem được
  * - pending_review → biên bản đã gửi, chờ duyệt
  * - completed      → biên bản đã duyệt
  */
@@ -77,6 +78,7 @@ export type MeetingPhase =
   | "processing"
   | "failed"
   | "draft"
+  | "awaiting_minutes"
   | "pending_review"
   | "completed"
 
