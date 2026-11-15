@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, use, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
@@ -87,6 +87,40 @@ export function speechRecognitionCtor(): (new () => SpeechRecognitionLike) | und
   return (w.SpeechRecognition ?? w.webkitSpeechRecognition) as (new () => SpeechRecognitionLike) | undefined
 }
 
+const LIVE_PREF_KEY = "mm.live.enabled"
+// Lựa chọn trong phiên này (dùng cả khi trình duyệt không cho ghi localStorage).
+let livePreference: boolean | null = null
+const livePreferenceListeners = new Set<() => void>()
+
+function readLivePreference() {
+  if (livePreference !== null) return livePreference
+  try {
+    return window.localStorage.getItem(LIVE_PREF_KEY) !== "0"
+  } catch {
+    return true
+  }
+}
+
+function writeLivePreference(on: boolean) {
+  livePreference = on
+  try {
+    window.localStorage.setItem(LIVE_PREF_KEY, on ? "1" : "0")
+  } catch {
+    // Không lưu được (chế độ riêng tư): chỉ áp dụng cho phiên này.
+  }
+  livePreferenceListeners.forEach((notify) => notify())
+}
+
+function subscribeLivePreference(notify: () => void) {
+  livePreferenceListeners.add(notify)
+  return () => {
+    livePreferenceListeners.delete(notify)
+  }
+}
+
+/** Mấy lần gửi liền lỗi thì báo người ghi (một lần lỗi lẻ là chuyện mạng, lượt sau gửi lại). */
+const LIVE_FAILURES_BEFORE_WARNING = 2
+
 function useRecordingState() {
   const router = useRouter()
   const { reloadWorkspace, addNotes } = useWorkspace()
@@ -96,7 +130,11 @@ function useRecordingState() {
   const [error, setError] = useState<string | null>(null)
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [notes, setNotes] = useState<SessionNote[]>([])
-  const [liveTranscript, setLiveTranscript] = useState(false)
+  // Mặc định bật; nhớ lựa chọn của người dùng trên trình duyệt này.
+  const liveTranscript = useSyncExternalStore(subscribeLivePreference, readLivePreference, () => true)
+  const setLiveTranscript = writeLivePreference
+  // Lỗi phiên âm trực tiếp từ máy chủ, hiện cho người ghi thay vì im lặng.
+  const [liveError, setLiveError] = useState<string | null>(null)
   const [lines, setLines] = useState<LiveLine[]>([])
   // Lời phiên âm trực tiếp của các lần ghi trước trong cuộc họp này.
   const [past, setPast] = useState<PastSession[]>([])
@@ -289,6 +327,7 @@ function useRecordingState() {
     let state: WindowState = { committed: tail.now(), pending: [] }
     let busy = false
     let stopped = false
+    let failures = 0
     const emit = (segments: WindowSegment[]) => {
       for (const seg of segments) {
         const at = hhmmss(Math.max(0, elapsedSeconds() - Math.round(tail.now() - seg.start)))
@@ -314,6 +353,8 @@ function useRecordingState() {
         .transcribeLiveWindow(meetingId, encodeWav(tail.slice(from, now)))
         .then((segments) => {
           if (stopped) return
+          failures = 0
+          setLiveError(null)
           const next = commitWindow(
             state,
             segments.map((x) => ({ start: from + x.start, end: from + x.end, text: x.text })),
@@ -325,7 +366,14 @@ function useRecordingState() {
           setInterim(state.pending.map((x) => x.text).join(" "))
         })
         .catch(() => {
-          // Mất một lượt xem nhanh không sao: lượt sau gửi lại phần chưa chốt.
+          // Mất một lượt không sao: lượt sau gửi lại phần chưa chốt. Lỗi liên tiếp
+          // thì báo, để người ghi biết lời sẽ chỉ có sau khi kết thúc.
+          failures += 1
+          if (!stopped && failures >= LIVE_FAILURES_BEFORE_WARNING) {
+            setLiveError(
+              "Máy chủ phiên âm trực tiếp đang không phản hồi. Bản ghi vẫn được lưu và phiên âm đầy đủ sau khi kết thúc; lời trực tiếp tự hiện lại khi máy chủ hoạt động."
+            )
+          }
         })
         .finally(() => {
           busy = false
@@ -337,6 +385,7 @@ function useRecordingState() {
     }
     return () => {
       stopped = true
+      setLiveError(null)
       clearInterval(timer)
       // Tạm dừng / kết thúc: câu đang nói dở giữ bản chép gần nhất.
       emit(state.pending)
@@ -377,7 +426,7 @@ function useRecordingState() {
     recognition.onerror = (e) => {
       if (e.error === "not-allowed" || e.error === "service-not-allowed") {
         running = false
-        setLiveTranscript(false)
+        writeLivePreference(false)
         toast.error("Trình duyệt không cho phiên âm trực tiếp", { description: "Bản ghi vẫn được phiên âm sau khi kết thúc." })
       }
     }
@@ -465,6 +514,7 @@ function useRecordingState() {
       stream,
       notes,
       liveTranscript,
+      liveError,
       lines,
       past,
       interim,
@@ -670,6 +720,8 @@ function useRecordingState() {
       stream,
       notes,
       liveTranscript,
+      liveError,
+      setLiveTranscript,
       liveSource,
       autoSpeaker,
       lines,

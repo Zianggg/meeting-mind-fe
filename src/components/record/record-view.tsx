@@ -328,6 +328,11 @@ export function RecordView() {
               aria-label="Bật phiên âm trực tiếp"
             />
           </PanelHeader>
+          {canLive && rec.liveTranscript && rec.liveError && (
+            <p role="alert" className="border-b bg-warn-soft px-4.5 py-2.5 text-[13px] text-warn">
+              {rec.liveError}
+            </p>
+          )}
           {canLive && rec.liveTranscript && (
             <div className="flex flex-wrap items-center gap-1.5 border-b px-4.5 py-2.5">
               <span className="mr-1 text-xs font-semibold text-muted-foreground">Đang nói</span>
