@@ -48,7 +48,15 @@ export function WorkPage({ view }: { view: WorkView }) {
   const approveReady = () => {
     const ready = reviews.filter((r) => {
       const m = meetings.find((x) => x.id === r.meetingId)
-      return r.status === "pending" && !r.missing && !r.possibleDuplicate && !!m && access.canReviewMeeting(m)
+      return (
+        r.status === "pending" &&
+        !r.missing &&
+        !!r.assigneeId &&
+        !!r.deadline &&
+        !r.possibleDuplicate &&
+        !!m &&
+        access.canReviewMeeting(m)
+      )
     })
     ready.forEach((r) => setReviewStatus(r.id, "approved"))
     toast(ready.length ? `Đã duyệt ${ready.length} task` : "Không còn task đủ thông tin")
@@ -312,6 +320,8 @@ function Backlog({ filter }: { filter: (t: ActionItem) => boolean }) {
 /* ---------- Cảnh báo (§6.11) ---------- */
 
 const riskTypes = Object.keys(riskRules) as RiskType[]
+/** Ô thống kê ở đầu trang: tất cả, quá hạn, bị chặn. Các loại khác vẫn nằm trong "Tất cả". */
+const statTypes: RiskType[] = ["overdue", "blocked"]
 const toneText = { bad: "text-bad", warn: "text-warn", info: "text-primary-text" } as const
 
 function Alerts({ selected }: { selected: string[] }) {
@@ -323,8 +333,8 @@ function Alerts({ selected }: { selected: string[] }) {
 
   return (
     <>
-      <div className="mb-4.5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {[["" as const, "Tất cả", "Σ", "info" as const] as const, ...riskTypes.map((t) => [t, riskRules[t].label, riskRules[t].icon, riskRules[t].tone] as const)].map(
+      <div className="mb-4.5 grid grid-cols-3 gap-3">
+        {[["" as const, "Tất cả", "Σ", "info" as const] as const, ...statTypes.map((t) => [t, riskRules[t].label, riskRules[t].icon, riskRules[t].tone] as const)].map(
           ([key, label, icon, tone]) => (
             <button
               key={key || "all"}
@@ -428,9 +438,11 @@ function Alerts({ selected }: { selected: string[] }) {
           <EmptyState icon={CircleCheck} title="Không có cảnh báo" />
         </Panel>
       )}
-      <p className="text-xs text-muted-foreground">
-        Nhiều deadline dồn vào một người chỉ là dấu hiệu cần rà soát; hệ thống chưa kết luận quá tải khi chưa có dữ liệu effort.
-      </p>
+      {!type && all.some((r) => r.type === "deadline_conflict") && (
+        <p className="text-xs text-muted-foreground">
+          Nhiều deadline dồn vào một người chỉ là dấu hiệu cần rà soát; hệ thống chưa kết luận quá tải khi chưa có dữ liệu effort.
+        </p>
+      )}
     </>
   )
 }

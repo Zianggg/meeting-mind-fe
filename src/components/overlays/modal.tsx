@@ -5,6 +5,7 @@ import { cn } from "cn"
 
 import { toneSoftClass, type Tone } from "@/components/shared/kpi-card"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
+import { InfoHint } from "@/components/ui/info-hint"
 
 /** Khung hộp thoại theo mockup: icon + tiêu đề, thân, chân nền xám. */
 export function Modal({
@@ -67,21 +68,31 @@ export function FormField({
   children,
   className,
   htmlFor,
+  hint,
 }: {
   label: string
   children: React.ReactNode
   className?: string
   htmlFor?: string
+  /** Chú thích hiện khi di chuột vào biểu tượng (i) cạnh nhãn. */
+  hint?: React.ReactNode
 }) {
   const Comp = htmlFor ? "div" : "label"
+  const info = hint ? <InfoHint label={`Giải thích: ${label}`}>{hint}</InfoHint> : null
   return (
     <Comp className={cn("flex min-w-0 flex-col gap-1.5 text-[13px]", className)}>
       {htmlFor ? (
-        <label htmlFor={htmlFor} className="text-[12.5px] font-semibold text-muted-foreground">
-          {label}
-        </label>
+        <span className="flex items-center gap-1.5">
+          <label htmlFor={htmlFor} className="text-[12.5px] font-semibold text-muted-foreground">
+            {label}
+          </label>
+          {info}
+        </span>
       ) : (
-        <span className="text-[12.5px] font-semibold text-muted-foreground">{label}</span>
+        <span className="flex items-center gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
+          {label}
+          {info}
+        </span>
       )}
       {children}
     </Comp>

@@ -9,11 +9,17 @@ import { TaskStatusBadge } from "@/components/shared/labels"
 import { Panel, PanelHeader, RowList, RowTitle, rowClass, rowLinkClass } from "@/components/shared/panel"
 import { PersonAvatar } from "@/components/shared/person"
 import { Badge } from "@/components/ui/badge"
+import { InfoHint } from "@/components/ui/info-hint"
 import { NativeSelect } from "@/components/ui/native-select"
 import { participantRoleLabel } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
 import { disciplineLabel, getProject } from "@/lib/data/projects"
 import type { Meeting } from "@/lib/data/types"
+
+const RECORDER_HINT =
+  "Transcript của thư ký mọi người tham dự xem được sau khi PM duyệt; bản ghi của mỗi người chỉ người đó xem."
+const APPROVER_HINT =
+  "Người này duyệt biên bản và các task AI đề xuất của cuộc họp, bên cạnh PM. Dự án chưa có PM mà không chọn ai thì người tạo cuộc họp duyệt."
 
 export function OverviewTab({ meeting }: { meeting: Meeting }) {
   const { access, tasks, agendas, setRecorder, setApprover } = useWorkspace()
@@ -85,7 +91,10 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
               cuộc họp cũng thấy thư ký là ai; người quản lý và người tạo cuộc họp đổi được. */}
           {meeting.serverChecked && meeting.sourceType !== "meeting_link" && !canSetRecorder && (
             <div className="flex items-center justify-between gap-3 border-t px-4.5 py-3 text-[13px]">
-              <span className="font-semibold">Thư ký ghi âm cuộc họp</span>
+              <span className="flex items-center gap-1.5 font-semibold">
+                Thư ký ghi âm cuộc họp
+                <InfoHint label="Giải thích: thư ký ghi âm">{RECORDER_HINT}</InfoHint>
+              </span>
               <span className={secretaryId ? "font-medium" : "text-muted-foreground"}>
                 {secretaryId ? getPerson(secretaryId).name : "Chưa chỉ định"}
               </span>
@@ -93,7 +102,10 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
           )}
           {meeting.serverChecked && canSetRecorder && meeting.sourceType !== "meeting_link" && (
             <div className="flex flex-col gap-1.5 border-t px-4.5 py-3 text-[13px]">
-              <span className="font-semibold">Thư ký ghi âm cuộc họp</span>
+              <span className="flex items-center gap-1.5 font-semibold">
+                Thư ký ghi âm cuộc họp
+                <InfoHint label="Giải thích: thư ký ghi âm">{RECORDER_HINT}</InfoHint>
+              </span>
               <NativeSelect
                 value={secretaryId ?? ""}
                 onChange={(e) => {
@@ -109,15 +121,15 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
                   </option>
                 ))}
               </NativeSelect>
-              <span className="text-xs text-muted-foreground">
-                Transcript của thư ký mọi người tham dự xem được sau khi PM duyệt; bản ghi của mỗi người chỉ người đó xem.
-              </span>
             </div>
           )}
           {/* Người duyệt: duyệt biên bản và task AI đề xuất của cuộc họp, bên cạnh PM. */}
           {meeting.serverChecked && meeting.projectId && (access.canManageMeeting(meeting) || meeting.createdById === ME) && (
             <div className="flex flex-col gap-1.5 border-t px-4.5 py-3 text-[13px]">
-              <span className="font-semibold">Người duyệt biên bản và task</span>
+              <span className="flex items-center gap-1.5 font-semibold">
+                Người duyệt biên bản và task
+                <InfoHint label="Giải thích: người duyệt">{APPROVER_HINT}</InfoHint>
+              </span>
               <NativeSelect
                 value={meeting.approverId ?? ""}
                 onChange={(e) => {
@@ -133,9 +145,6 @@ export function OverviewTab({ meeting }: { meeting: Meeting }) {
                   </option>
                 ))}
               </NativeSelect>
-              <span className="text-xs text-muted-foreground">
-                Dự án chưa có PM mà không chọn ai thì người tạo cuộc họp duyệt.
-              </span>
             </div>
           )}
         </Panel>

@@ -173,7 +173,10 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
         </div>
       </FormField>
       {mode !== "meeting_link" && (
-        <FormField label="Người ghi âm chính (thư ký)">
+        <FormField
+          label="Người ghi âm chính (thư ký)"
+          hint="Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó xem (PM xem khi được gửi duyệt). Transcript của thư ký thì mọi người tham dự xem được ngay sau khi PM duyệt."
+        >
           <NativeSelect value={recorderId} onChange={(e) => setRecorder(e.target.value)}>
             <option value="">Không chỉ định</option>
             {people.map((id) => (
@@ -182,14 +185,13 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
               </option>
             ))}
           </NativeSelect>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Ai cũng tự ghi âm được; bản ghi của mỗi người chỉ người đó xem (PM xem khi được gửi duyệt). Transcript của
-            thư ký thì mọi người tham dự xem được ngay sau khi PM duyệt.
-          </p>
         </FormField>
       )}
       {projectId && (
-        <FormField label="Người duyệt biên bản và task">
+        <FormField
+          label="Người duyệt biên bản và task"
+          hint="Người này duyệt biên bản và các task AI đề xuất của cuộc họp, bên cạnh PM. Dự án chưa có PM mà không chọn ai thì người tạo cuộc họp duyệt."
+        >
           <NativeSelect value={approverId} onChange={(e) => setApprover(e.target.value)}>
             <option value="">PM dự án (mặc định)</option>
             {people.map((id) => (
@@ -198,10 +200,6 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
               </option>
             ))}
           </NativeSelect>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Người này duyệt biên bản và các task AI đề xuất của cuộc họp, bên cạnh PM. Dự án chưa có PM mà không chọn ai
-            thì người tạo cuộc họp duyệt.
-          </p>
         </FormField>
       )}
     </Modal>

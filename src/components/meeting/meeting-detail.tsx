@@ -128,42 +128,49 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   const minutesStatus = minutes[meeting.id]?.status
 
   let actions: React.ReactNode = null
-  // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
-  if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
   // Người duyệt: duyệt hoặc không duyệt (nêu lý do) bản ghi đang mở.
-  else if (can?.approve)
-    actions = (
-      <>
-        {can.reject && (
-          <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
-            Không duyệt
-          </Button>
-        )}
+  const approveActions = can?.approve ? (
+    <>
+      {can.reject && (
+        <Button variant="destructive" onClick={() => openDialog({ kind: "reject-minutes", meetingId: meeting.id })}>
+          Không duyệt
+        </Button>
+      )}
+      <Button
+        onClick={() => {
+          setMinutesStatus(meeting.id, "approved")
+          toast.success("Đã duyệt biên bản", { description: "Mọi người trong cuộc họp giờ xem được biên bản này." })
+        }}
+      >
+        Duyệt
+      </Button>
+    </>
+  ) : null
+  // Ghi âm tiếp (mỗi lần một phiên) cho tới khi biên bản được duyệt — kể cả khi
+  // mình cũng là người duyệt (thư ký kiêm người tạo cuộc họp của dự án chưa có PM).
+  const recordActions = canRecord(meeting, access) ? (
+    <>
+      {/* Thư ký gửi biên bản nháp của mình cho người duyệt ngay từ đầu trang. */}
+      {can?.submit && !can.approve && (
         <Button
           onClick={() => {
-            setMinutesStatus(meeting.id, "approved")
-            toast.success("Đã duyệt biên bản", { description: "Mọi người trong cuộc họp giờ xem được biên bản này." })
+            setMinutesStatus(meeting.id, "pending_approval")
+            toast("Đã gửi duyệt")
           }}
         >
-          Duyệt
+          Gửi duyệt
         </Button>
-      </>
-    )
-  else if (canRecord(meeting, access))
+      )}
+      <RecordActions meeting={meeting} />
+    </>
+  ) : null
+  // Cuộc họp Google Meet thật: mời / dừng bot ghi âm, xem trạng thái bot.
+  if (meeting.serverChecked && meeting.sourceType === "meeting_link") actions = <BotControl meeting={meeting} />
+  else if (approveActions || recordActions)
     actions = (
       <>
-        {/* Thư ký gửi biên bản nháp của mình cho người duyệt ngay từ đầu trang. */}
-        {can?.submit && (
-          <Button
-            onClick={() => {
-              setMinutesStatus(meeting.id, "pending_approval")
-              toast("Đã gửi duyệt")
-            }}
-          >
-            Gửi duyệt
-          </Button>
-        )}
-        <RecordActions meeting={meeting} />
+        {recordActions}
+        {approveActions}
       </>
     )
   else if (meeting.phase === "scheduled")

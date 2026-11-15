@@ -52,7 +52,16 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
   const waiting = threads.some((c) => c.status === "pending")
   const answered = !waiting && threads.length > 0
 
+  // Task chỉ được duyệt khi đã rõ ai làm và hạn khi nào (backend cũng chặn).
+  const lacking = [!review.assigneeId && "người thực hiện", !review.deadline && "deadline"].filter(Boolean).join(" và ")
+
   const act = (status: ReviewStatus) => {
+    if (status === "approved" && lacking) {
+      setEditing(true)
+      return toast.warning(`Chưa duyệt được: thiếu ${lacking}`, {
+        description: "Chọn đủ người thực hiện và deadline rồi bấm Lưu, sau đó Duyệt. Chưa rõ thì gửi Yêu cầu làm rõ.",
+      })
+    }
     // AI có thể hiểu nhầm hạn thành ngày đã qua: sửa lại trước khi duyệt thành task.
     if (status === "approved" && review.deadline && review.deadline < TODAY)
       return toast.error("Deadline của đề xuất đã qua", { description: "Bấm Sửa để chọn hạn từ hôm nay trở đi." })
@@ -176,7 +185,14 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
                     Gộp
                   </Button>
                 ) : (
-                  <Button variant="ok" size="sm" onClick={() => act("approved")}>
+                  <Button
+                    variant="ok"
+                    size="sm"
+                    onClick={() => act("approved")}
+                    aria-disabled={!!lacking}
+                    title={lacking ? `Cần đủ ${lacking} mới duyệt được` : undefined}
+                    className={cn(lacking && "opacity-60")}
+                  >
                     {answered ? "✓ Duyệt sau phản hồi" : "✓ Duyệt"}
                   </Button>
                 )}
