@@ -113,6 +113,8 @@ export type ApiSegment = {
   identityScore?: number | null
   startMs: number
   text: string
+  /** Lời máy nghe trước khi AI chuẩn hoá; trùng `text` nếu dòng không bị sửa. */
+  rawText?: string | null
   sequence: number
   language?: string | null
   isOverlapping?: boolean | null
@@ -326,6 +328,8 @@ export function toTranscript(
       identityScore: s.identityScore ?? undefined,
       at: hhmmss(Math.floor(s.startMs / 1000)),
       text: s.text,
+      // Chỉ giữ khi AI đã sửa dòng này, để giao diện cho xem lời máy nghe ban đầu.
+      machineText: s.rawText && s.rawText.trim() !== s.text.trim() ? s.rawText : undefined,
       rawLabel: s.speakerLabel,
       language: s.language ?? undefined,
       overlapping: !!s.isOverlapping,

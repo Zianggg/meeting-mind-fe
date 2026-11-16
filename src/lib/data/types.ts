@@ -125,6 +125,8 @@ export type TranscriptSegment = {
   identityScore?: number
   at: string
   text: string
+  /** Lời máy nghe ban đầu, chỉ có ở dòng AI đã sửa lỗi nghe. */
+  machineText?: string
   tag?: "idea" | "task" | "decision" | "unclear"
   /** Nhãn người nói gốc ở backend, dùng khi gắn tên. */
   rawLabel?: string

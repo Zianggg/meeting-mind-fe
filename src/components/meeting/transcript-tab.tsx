@@ -16,6 +16,7 @@ import { Panel, PanelHeader } from "@/components/shared/panel"
 import { PersonAvatar } from "@/components/shared/person"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { InfoHint } from "@/components/ui/info-hint"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { people } from "@/lib/data/people"
@@ -209,6 +210,11 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
                   <p className="flex min-w-0 flex-wrap items-center gap-1.5">
                     {s.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{s.text}</mark> : s.text}
                     {s.tag && s.tag !== "unclear" && tagBadge[s.tag]}
+                    {s.machineText && (
+                      <InfoHint label="AI đã sửa lỗi nghe ở dòng này, xem lời máy nghe ban đầu">
+                        AI đã sửa lỗi nghe ở dòng này. Máy nghe ban đầu: “{s.machineText}”
+                      </InfoHint>
+                    )}
                     {s.overlapping && (
                       <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
                         Nói chồng · nên nghe lại
