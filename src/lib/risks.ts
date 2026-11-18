@@ -13,13 +13,6 @@ export const riskRules: Record<
 > = {
   overdue: { label: "Quá hạn", tone: "bad", icon: "!", rule: "Quá hạn > 0 ngày", action: "Xử lý" },
   blocked: { label: "Bị chặn", tone: "bad", icon: "■", rule: "Trạng thái Blocked", action: "Xem" },
-  unassigned: {
-    label: "Thiếu người phụ trách",
-    tone: "warn",
-    icon: "?",
-    rule: "Task đã duyệt chưa có người thực hiện",
-    action: "Giao người",
-  },
   blocked_dependency: {
     label: "Phụ thuộc chưa xong",
     tone: "info",
@@ -58,7 +51,7 @@ export function computeRisks(tasks: ActionItem[], ignored: ReadonlySet<string>):
   tasks
     .filter((t) => t.status === "blocked")
     .forEach((t) => add({ type: "blocked", ...base(t), reason: t.blockedReason }))
-  open.filter((t) => !t.assigneeId).forEach((t) => add({ type: "unassigned", ...base(t) }))
+  // Không còn cảnh báo "thiếu người phụ trách": task chỉ được duyệt khi đã có người thực hiện.
   open.forEach((t) => {
     const dep = t.dependsOnId ? tasks.find((x) => x.id === t.dependsOnId) : undefined
     if (dep && dep.status !== "done") add({ type: "blocked_dependency", ...base(t), reason: `Chờ: ${dep.title}` })

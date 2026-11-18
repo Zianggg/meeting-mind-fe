@@ -5,6 +5,7 @@ import Link from "next/link"
 import { toast } from "sonner"
 import { cn } from "cn"
 
+import { ClarificationAnswer } from "@/components/overlays/clarification-dialogs"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { AiMark, SourceStamp } from "@/components/shared/labels"
@@ -12,6 +13,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { TODAY } from "@/lib/data/meetings"
 import { getPerson } from "@/lib/data/people"
 import { getProject } from "@/lib/data/projects"
@@ -24,6 +26,34 @@ const doneToast: Partial<Record<ReviewStatus, string>> = {
   merged: "Đã gộp task trùng",
   rejected: "Đã loại task",
   needs_clarification: "Đã yêu cầu làm rõ",
+}
+
+/**
+ * Nút Duyệt. Đề xuất còn thiếu người thực hiện hoặc deadline thì nút mờ, không bấm
+ * được; di chuột (hoặc focus bằng bàn phím) vào thì hiện việc cần điền.
+ */
+function ApproveButton({ lacking, onApprove, children }: { lacking: string; onApprove: () => void; children: React.ReactNode }) {
+  if (!lacking)
+    return (
+      <Button variant="ok" size="sm" onClick={onApprove}>
+        {children}
+      </Button>
+    )
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {/* Nút bị tắt không nhận sự kiện chuột, nên chú thích gắn vào lớp bọc ngoài. */}
+        <span tabIndex={0} className="inline-flex cursor-not-allowed rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+          <Button variant="ok" size="sm" disabled className="pointer-events-none">
+            {children}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent side="top" className="max-w-xs leading-relaxed">
+        Cần điền đủ {lacking} mới duyệt được. Bấm Sửa để bổ sung, hoặc Yêu cầu làm rõ nếu chưa biết.
+      </TooltipContent>
+    </Tooltip>
+  )
 }
 
 function Empty() {
@@ -160,10 +190,11 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
               </span>
             </div>
             <p className="w-fit rounded-lg bg-muted px-3 py-2">{c.question}</p>
-            {c.answer && (
-              <p className="rounded-lg bg-ok-soft px-3 py-2 text-ok">
-                <b>{getPerson(c.recipientId).name} phản hồi:</b> {c.answer}
-              </p>
+            {c.status === "answered" && (
+              <div className="rounded-lg bg-ok-soft px-3 py-2 text-ok">
+                <b>{getPerson(c.recipientId).name} phản hồi:</b>
+                <ClarificationAnswer c={c} />
+              </div>
             )}
           </div>
         ))}
@@ -185,16 +216,9 @@ export function ReviewCard({ review }: { review: ReviewItem }) {
                     Gộp
                   </Button>
                 ) : (
-                  <Button
-                    variant="ok"
-                    size="sm"
-                    onClick={() => act("approved")}
-                    aria-disabled={!!lacking}
-                    title={lacking ? `Cần đủ ${lacking} mới duyệt được` : undefined}
-                    className={cn(lacking && "opacity-60")}
-                  >
+                  <ApproveButton lacking={lacking} onApprove={() => act("approved")}>
                     {answered ? "✓ Duyệt sau phản hồi" : "✓ Duyệt"}
-                  </Button>
+                  </ApproveButton>
                 )}
                 <Button variant="soft" size="sm" onClick={() => setEditing(true)}>
                   Sửa

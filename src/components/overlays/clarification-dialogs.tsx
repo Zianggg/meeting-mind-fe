@@ -9,10 +9,13 @@ import { useWorkspace } from "@/components/providers/workspace-store"
 import { ProjectTag } from "@/components/shared/labels"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea"
 import type { Clarification } from "@/lib/api/live"
+import { TODAY } from "@/lib/data/meetings"
 import { getPerson, people } from "@/lib/data/people"
+import { getProject } from "@/lib/data/projects"
 import { longDate } from "@/lib/format"
 
 type Close = () => void
@@ -121,17 +124,36 @@ export function ClarifyDialog({ reviewId, onClose }: { reviewId: string; onClose
   )
 }
 
-/** Người được hỏi xem lại đề xuất, câu trích trong cuộc họp, rồi trả lời. */
+/**
+ * Người được hỏi xem lại đề xuất, câu trích trong cuộc họp, rồi trả lời. Họ chọn
+ * luôn được người thực hiện và chốt thời hạn: hai giá trị này điền vào đề xuất và
+ * hiện trong phản hồi cho người đã hỏi.
+ */
 export function AnswerClarificationDialog({ clarificationId, onClose }: { clarificationId: string; onClose: Close }) {
-  const { clarifications, answerClarification } = useWorkspace()
+  const { clarifications, meetings, answerClarification } = useWorkspace()
   const c = clarifications.find((x) => x.id === clarificationId)
   const [answer, setAnswer] = useState("")
+  const [assignee, setAssignee] = useState(c?.task.assigneeId ?? "")
+  const [deadline, setDeadline] = useState(c?.task.deadline ?? "")
   if (!c) return null
 
+  // Người xem được cuộc họp: người tham dự và thành viên dự án.
+  const candidates = [
+    ...new Set([
+      ...(meetings.find((m) => m.id === c.meetingId)?.participants.map((p) => p.userId) ?? []),
+      ...(getProject(c.projectId)?.members.map((m) => m.userId) ?? []),
+      ...(c.task.assigneeId ? [c.task.assigneeId] : []),
+    ]),
+  ].filter((id) => id in people)
+
   const submit = () => {
-    if (!answer.trim()) return toast.error("Nhập thông tin phản hồi")
-    answerClarification(c.id, answer.trim())
-    toast.success("Đã gửi phản hồi", { description: `${getPerson(c.askedById).name} sẽ thấy câu trả lời ở đề xuất.` })
+    const changedAssignee = assignee && assignee !== c.task.assigneeId ? assignee : null
+    const changedDeadline = deadline && deadline !== c.task.deadline ? deadline : null
+    if (changedDeadline && changedDeadline < TODAY) return toast.error("Thời hạn phải từ hôm nay trở đi")
+    if (!answer.trim() && !changedAssignee && !changedDeadline)
+      return toast.error("Nhập thông tin phản hồi hoặc chọn người thực hiện / thời hạn")
+    answerClarification(c.id, { answer: answer.trim(), assigneeId: changedAssignee, deadline: changedDeadline })
+    toast.success("Đã gửi phản hồi", { description: `${getPerson(c.askedById).name} sẽ thấy phản hồi ở đề xuất.` })
     onClose()
   }
 
@@ -182,10 +204,54 @@ export function AnswerClarificationDialog({ clarificationId, onClose }: { clarif
           </span>
         </div>
       )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormField label="Người thực hiện" hint="Chọn người làm việc này; đề xuất được điền luôn người này.">
+          <NativeSelect value={assignee} onChange={(e) => setAssignee(e.target.value)} aria-label="Người thực hiện">
+            <option value="">{c.task.assigneeHint ? `Chưa chọn (AI gợi ý “${c.task.assigneeHint}”)` : "Chưa chọn"}</option>
+            {candidates.map((id) => (
+              <option key={id} value={id}>
+                {getPerson(id).name}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        <FormField
+          label="Thời hạn"
+          hint={c.task.deadlineRawText ? `Trong cuộc họp nói “${c.task.deadlineRawText}”; chọn ngày cụ thể.` : "Chọn ngày cụ thể."}
+        >
+          <Input type="date" min={TODAY} value={deadline} onChange={(e) => setDeadline(e.target.value)} aria-label="Thời hạn" />
+        </FormField>
+      </div>
       <FormField label="Thông tin phản hồi">
-        <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={4} placeholder="Trả lời nội dung cần làm rõ" autoFocus />
+        <Textarea value={answer} onChange={(e) => setAnswer(e.target.value)} rows={3} placeholder="Trả lời nội dung cần làm rõ" autoFocus />
       </FormField>
     </Modal>
+  )
+}
+
+/** Phần phản hồi của người được hỏi: lời trả lời, người thực hiện và thời hạn đã chốt. */
+export function ClarificationAnswer({ c, className }: { c: Clarification; className?: string }) {
+  if (c.status !== "answered") return null
+  return (
+    <div className={className}>
+      {c.answer && <p>{c.answer}</p>}
+      {(c.answerAssigneeId || c.answerDeadline) && (
+        <dl className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px]">
+          {c.answerAssigneeId && (
+            <div className="flex gap-1.5">
+              <dt className="opacity-80">Người thực hiện:</dt>
+              <dd className="font-semibold">{getPerson(c.answerAssigneeId).name}</dd>
+            </div>
+          )}
+          {c.answerDeadline && (
+            <div className="flex gap-1.5">
+              <dt className="opacity-80">Thời hạn:</dt>
+              <dd className="font-semibold">{longDate(c.answerDeadline)}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </div>
   )
 }
 

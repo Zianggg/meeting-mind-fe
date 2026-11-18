@@ -307,6 +307,8 @@ type ApiClarification = {
   status: "pending" | "answered"
   answer?: string | null
   answeredAt?: string | null
+  answerAssigneeId?: string | null
+  answerDeadline?: string | null
   createdAt?: string | null
   meeting: { _id: string; title: string; projectId: string | null; startAt: string | null }
   task: {
@@ -335,6 +337,9 @@ export type Clarification = {
   status: "pending" | "answered"
   answer: string | null
   answeredAt: string | null
+  /** Người thực hiện và thời hạn người được hỏi chọn khi phản hồi (đã điền vào đề xuất). */
+  answerAssigneeId: string | null
+  answerDeadline: string | null
   createdAt: string | null
   task: {
     title: string
@@ -366,6 +371,8 @@ const toClarification = (c: ApiClarification): Clarification => ({
   status: c.status,
   answer: c.answer ?? null,
   answeredAt: c.answeredAt ?? null,
+  answerAssigneeId: toUiUser(c.answerAssigneeId ?? null),
+  answerDeadline: c.answerDeadline ?? null,
   createdAt: c.createdAt ?? null,
   task: {
     title: c.task.title,
@@ -392,9 +399,23 @@ export const requestClarification = (reviewId: string, recipientId: string, ques
     body: { recipientId: toApiUser(recipientId), question },
   })
 
-/** Người được hỏi trả lời yêu cầu làm rõ. */
-export const answerClarification = (id: string, answer: string) =>
-  api(`/workflow/clarifications/${id}/answer`, { method: "POST", body: { answer } })
+export type ClarificationAnswer = {
+  answer: string
+  /** Người thực hiện và thời hạn (YYYY-MM-DD) chốt khi trả lời; điền luôn vào đề xuất. */
+  assigneeId?: string | null
+  deadline?: string | null
+}
+
+/** Người được hỏi trả lời yêu cầu làm rõ, kèm người thực hiện / thời hạn nếu chốt được. */
+export const answerClarification = (id: string, a: ClarificationAnswer) =>
+  api(`/workflow/clarifications/${id}/answer`, {
+    method: "POST",
+    body: {
+      answer: a.answer,
+      ...(a.assigneeId ? { assigneeId: toApiUser(a.assigneeId) } : {}),
+      ...(a.deadline ? { deadline: a.deadline } : {}),
+    },
+  })
 
 /* ---------- Chi tiết cuộc họp ---------- */
 

@@ -4,6 +4,7 @@ import { useState } from "react"
 import { MessageCircleQuestion } from "lucide-react"
 import { cn } from "cn"
 
+import { ClarificationAnswer } from "@/components/overlays/clarification-dialogs"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
@@ -114,9 +115,9 @@ function ClarificationCard({ c }: { c: Clarification }) {
       ) : (
         <div className="rounded-xl bg-ok-soft px-3.5 py-2.5 text-[13.5px] text-ok">
           <b className="block text-[13px]">
-            {getPerson(c.recipientId).name} · {dateTime(c.answeredAt)}
+            {getPerson(c.recipientId).name} phản hồi · {dateTime(c.answeredAt)}
           </b>
-          {c.answer}
+          <ClarificationAnswer c={c} />
         </div>
       )}
     </Panel>

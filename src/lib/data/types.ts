@@ -216,7 +216,6 @@ export type ReviewItem = {
 export type RiskType =
   | "overdue"
   | "blocked"
-  | "unassigned"
   | "blocked_dependency"
   | "deadline_conflict"
 

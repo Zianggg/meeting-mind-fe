@@ -289,14 +289,23 @@ function useWorkspaceState(initialRole: UiRole) {
         remote(() => live.requestClarification(reviewId, recipientId, question), reloadWorkspace)
       },
       /** Trả lời yêu cầu làm rõ mình được hỏi. */
-      answerClarification(id: string, answer: string) {
+      answerClarification(id: string, a: live.ClarificationAnswer) {
         setData((d) => ({
           ...d,
           clarifications: d.clarifications.map((c) =>
-            c.id === id ? { ...c, status: "answered", answer, answeredAt: new Date().toISOString() } : c
+            c.id === id
+              ? {
+                  ...c,
+                  status: "answered",
+                  answer: a.answer,
+                  answerAssigneeId: a.assigneeId ?? null,
+                  answerDeadline: a.deadline ?? null,
+                  answeredAt: new Date().toISOString(),
+                }
+              : c
           ),
         }))
-        remote(() => live.answerClarification(id, answer), reloadWorkspace)
+        remote(() => live.answerClarification(id, a), reloadWorkspace)
       },
       patchReview(id: string, patch: Partial<ReviewItem>) {
         setData((d) => ({ ...d, reviews: d.reviews.map((r) => (r.id === id ? { ...r, ...patch } : r)) }))
