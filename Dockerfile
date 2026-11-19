@@ -12,7 +12,10 @@ RUN npm run build
 
 FROM node:22-alpine
 WORKDIR /app
-ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+# Route /assistant/chat kiểm tra token qua gateway lúc chạy, nên cần cả ở image chạy.
+# Key của trợ lý (ANTHROPIC_API_KEY) truyền bằng biến môi trường của container, không ghi vào image.
+ARG MM_API_URL=http://api-gateway:3000
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 MM_API_URL=$MM_API_URL
 COPY --from=build --chown=node:node /app ./
 USER node
 EXPOSE 3000

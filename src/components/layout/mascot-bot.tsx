@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CharacterMark, type CharacterState } from "@aora-bot/react"
 import "@aora-bot/react/styles.css"
 import { cn } from "cn"
@@ -14,7 +14,8 @@ import { cn } from "cn"
  * - bấm nút lưu: ăn mừng · bấm nút xoá: giật mình · lắc chuột thật nhanh: bối rối
  * - không động chuột / bàn phím một lúc: lơ mơ rồi ngủ
  *
- * Bấm vào bot để thu nhỏ / mở lại.
+ * Bot cũng là nút mở trợ lý hướng dẫn (assistant-bot.tsx): bấm để mở / đóng khung chat,
+ * đang trả lời thì bot ghi chép.
  */
 
 export type Mood =
@@ -79,39 +80,18 @@ const SLEEP_AFTER_MS = 40_000
 /** Chuột chạy nhanh hơn ngần này (px/giây) liên tục vài nhịp thì bối rối. */
 const DIZZY_SPEED = 4500
 
-const STORE_KEY = "mm.mascot.small"
-const CHANGED = "mm-mascot-size"
-
-/** Thu nhỏ / mở bot, nhớ ở trình duyệt; chặn lưu thì chỉ đổi trong phiên này. */
-let memorySmall = false
-const readSmall = () => {
-  try {
-    return localStorage.getItem(STORE_KEY) === "1"
-  } catch {
-    return memorySmall
-  }
-}
-const writeSmall = (v: boolean) => {
-  memorySmall = v
-  try {
-    localStorage.setItem(STORE_KEY, v ? "1" : "0")
-  } catch {
-    // Không lưu được: dùng giá trị trong bộ nhớ.
-  }
-  window.dispatchEvent(new Event(CHANGED))
-}
-const subscribeSmall = (cb: () => void) => {
-  window.addEventListener(CHANGED, cb)
-  window.addEventListener("storage", cb)
-  return () => {
-    window.removeEventListener(CHANGED, cb)
-    window.removeEventListener("storage", cb)
-  }
-}
-
-export function MascotBot() {
+export function MascotBot({
+  open,
+  busy,
+  onToggle,
+}: {
+  /** Khung chat đang mở. */
+  open: boolean
+  /** Trợ lý đang trả lời. */
+  busy: boolean
+  onToggle: () => void
+}) {
   const [mood, setMood] = useState<Mood>("idle")
-  const small = useSyncExternalStore(subscribeSmall, readSmall, () => false)
   const flash = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hover = useRef<Mood>("idle")
   const restingRef = useRef(false)
@@ -208,29 +188,32 @@ export function MascotBot() {
     }
   }, [])
 
-  const resting = mood === "drowsy" || mood === "sleepy"
+  // Đang trả lời thì ghi chép; vừa mở khung chat thì tò mò, không ngủ gật.
+  const shown: Mood = busy ? "typing" : open && (mood === "drowsy" || mood === "sleepy") ? "curious" : mood
+  const resting = shown === "drowsy" || shown === "sleepy"
 
   return (
     <button
       type="button"
       data-mascot
       data-print="hide"
-      data-mood={mood}
-      onClick={() => writeSmall(!small)}
-      aria-label={small ? "Mở bot MeetingMind" : "Thu nhỏ bot MeetingMind"}
-      title={small ? "Mở bot" : "Thu nhỏ bot"}
+      data-mood={shown}
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls="assistant-panel"
+      aria-label={open ? "Đóng trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn MeetingMind"}
+      title={open ? "Đóng trợ lý" : "Hỏi trợ lý cách dùng MeetingMind"}
       className={cn(
-        "mascot fixed right-5 bottom-5 z-40 grid place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        "transition-[width,height,opacity] duration-300",
-        small ? "size-12 opacity-70 hover:opacity-100" : "size-24"
+        "mascot fixed right-5 bottom-5 z-40 grid size-24 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "transition-transform duration-300 hover:scale-105"
       )}
     >
       <CharacterMark
         preset="dot"
-        state={STATE[mood]}
+        state={STATE[shown]}
         sizeCss="100%"
         followPointer={!resting}
-        emphasis={mood === "love" || mood === "curious"}
+        emphasis={shown === "love" || shown === "curious"}
         seed="meetingmind"
         autoPause
       />
