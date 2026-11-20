@@ -6,7 +6,6 @@ import { useWorkspace } from "@/components/providers/workspace-store"
 import { TODAY } from "@/lib/data/meetings"
 import { ME } from "@/lib/data/people"
 import type { Meeting } from "@/lib/data/types"
-import { nowTime } from "@/lib/format"
 
 const byStart = (a: Meeting, b: Meeting) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)
 
@@ -41,13 +40,10 @@ export function useViews() {
     })
     const pendingMinutes = meetings.filter((m) => m.phase === "pending_review" && access.canReviewMeeting(m))
 
-    const now = nowTime()
+    // Cuộc họp chưa diễn ra (chưa ai ghi âm) từ hôm nay trở đi, kể cả cuộc họp hôm nay
+    // đã qua giờ bắt đầu: vẫn sắp/đang tới, khớp với trang "Lịch họp sắp tới".
     const upcoming = meetings
-      .filter(
-        (m) =>
-          (m.phase === "scheduled" || m.phase === "bot_scheduled") &&
-          (m.date > TODAY || (m.date === TODAY && m.time >= now))
-      )
+      .filter((m) => (m.phase === "scheduled" || m.phase === "bot_scheduled") && m.date >= TODAY)
       .sort(byStart)
 
     return {

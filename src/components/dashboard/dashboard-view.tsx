@@ -17,7 +17,7 @@ import { ME, getPerson } from "@/lib/data/people"
 import { getProject, projects } from "@/lib/data/projects"
 import { taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
 import { workspaceMembers } from "@/lib/data/workspace"
-import { addDays, longDate, relativeDay, shortDate, weekday } from "@/lib/format"
+import { addDays, longDate, nowTime, relativeDay, shortDate, weekday } from "@/lib/format"
 import { roleProfiles } from "@/lib/permissions"
 import { isOverdue } from "@/lib/risks"
 
@@ -71,6 +71,7 @@ export function DashboardView() {
               <div className="flex flex-wrap items-center gap-3 text-[13px] font-semibold">
                 <span>
                   {relativeDay(next.date)} · {next.time}
+                  {next.date === TODAY && next.time < nowTime() && " · đã tới giờ"}
                 </span>
                 <span>{getProject(next.projectId)?.name}</span>
                 <span>{sourceLabel[next.sourceType]}</span>
