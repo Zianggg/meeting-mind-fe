@@ -28,7 +28,7 @@ Một mục menu không hiện ra thường là do tài khoản không đủ quy
   - Task tồn (/work/backlog, PM/Admin): task chưa xong, đưa vào cuộc họp tiếp theo.
   - Cảnh báo (/work/alerts): task quá hạn, thiếu người phụ trách, phụ thuộc chưa xong; bỏ qua cảnh báo phải ghi lý do.
 - Tri thức (/knowledge): tải tài liệu và hỏi đáp AI về nội dung các cuộc họp/tài liệu mình có quyền xem, câu trả lời có trích nguồn.
-- Cài đặt: Tài khoản (hồ sơ, đổi mật khẩu, ghi mẫu giọng của mình); Admin có thêm Thành viên & quyền, Mẫu giọng, Tích hợp (Trello/Jira), Mẫu biên bản, Nhật ký hoạt động.
+- Cài đặt: Tài khoản (hồ sơ, đổi mật khẩu, ghi mẫu giọng của mình); Admin có thêm Thành viên & quyền, Mẫu giọng, Tích hợp (Trello, Telegram; Jira, Slack… đang ghi "Sắp có"), Mẫu biên bản, Nhật ký hoạt động.
 
 # Tạo và ghi một cuộc họp
 - Nút "Cuộc họp mới" trên thanh bên: nhập tiêu đề, thời gian, dự án, hình thức (trực tuyến có link, trực tiếp, hoặc nhập bản ghi), agenda, người tham dự.
@@ -43,7 +43,12 @@ Một mục menu không hiện ra thường là do tài khoản không đủ quy
 - Ghi chú: ghi chú chia sẻ hoặc cá nhân; ghi chú cá nhân chỉ vào biên bản khi bật "Dùng cho biên bản".
 - Biên bản theo mẫu của dự án, trạng thái nháp → chờ duyệt → đã duyệt. Biên bản đã duyệt không sửa trực tiếp, phải mở bản nháp mới.
 - Task (đề xuất AI): mỗi đề xuất nằm cạnh câu nói nguồn. AI để trống người làm/hạn khi cuộc họp không nói rõ. Chỉ đề xuất ĐÃ DUYỆT mới thành task trên Task board. Nếu họp xong mà không thấy task: vào Công việc › Task cần duyệt (hoặc tab Task của cuộc họp) để duyệt các đề xuất đang chờ.
-- Task đã duyệt có thể đồng bộ sang Trello/Jira nếu Admin đã cấu hình Tích hợp.
+- Trello (khi Admin đã cấu hình Tích hợp): duyệt một đề xuất task thì hệ thống tạo thẻ Trello trong list "Việc từ cuộc họp" (cột Todo) và báo tin Telegram. Sau đó đồng bộ hai chiều giữa task và thẻ:
+  - Sửa trong MeetingMind (đổi trạng thái, tên, hạn, người làm, ưu tiên) thì thẻ đổi theo: thẻ được kéo sang cột Todo / In Progress / Blocked / Done, mô tả thẻ cập nhật người làm, hạn, ưu tiên. Xoá task thì thẻ được lưu trữ (archive).
+  - Sửa trên Trello (kéo thẻ sang cột khác, đổi tên thẻ, đổi hoặc bỏ ngày hạn, tích hoàn thành ở ngày hạn) thì task đổi theo sau khoảng 15 giây. Người làm không đồng bộ từ Trello về (đổi người làm trong MeetingMind).
+  - Hai bên cùng sửa một task gần như cùng lúc thì lần sửa sau cùng được giữ.
+  - Thay đổi đến từ Trello được ghi trong Cài đặt › Nhật ký hoạt động với loại "Cập nhật từ Trello".
+  - Chỉ task sinh từ đề xuất đã duyệt mới có thẻ Trello; task tạo tay không được đẩy sang Trello. Jira chưa hỗ trợ.
 - Bấm vào một task ở bất kỳ đâu để mở chi tiết: đổi trạng thái, người làm, hạn, bình luận.
 
 # Nhận giọng

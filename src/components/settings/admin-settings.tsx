@@ -389,6 +389,7 @@ export const activityLabel: Record<live.ActivityType, string> = {
   retention_changed: "Đổi thời hạn lưu",
   voice_reviewed: "Xác nhận mẫu giọng",
   template_changed: "Sửa mẫu biên bản",
+  task_external_updated: "Cập nhật từ Trello",
 }
 
 export function ActivityLogSettings() {
@@ -490,7 +491,7 @@ export function IntegrationSettings() {
   const soon = <Badge>Sắp có</Badge>
   const rows: Row[] = [
     { name: "Google Meet", letter: "M", color: "#00897B", detail: "Bot vào phòng họp theo link và ghi âm", badge: <Badge variant="ok">Đã kết nối</Badge> },
-    { name: "Trello", letter: "T", color: "#0C66E4", detail: "Tạo thẻ cho công việc đã duyệt", badge: status("trello") },
+    { name: "Trello", letter: "T", color: "#0C66E4", detail: "Tạo thẻ cho công việc đã duyệt, đồng bộ hai chiều trạng thái, tên, hạn", badge: status("trello") },
     { name: "Telegram", letter: "T", color: "#229ED9", detail: "Báo công việc mới vào nhóm chat", badge: status("telegram") },
     { name: "Google Calendar", letter: "G", color: "#4285F4", detail: "Lấy lịch họp sắp tới", badge: soon },
     { name: "Jira", letter: "J", color: "#2684FF", detail: "Đồng bộ issue", badge: soon },

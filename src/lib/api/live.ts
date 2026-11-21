@@ -739,6 +739,7 @@ export type ActivityType =
   | "retention_changed"
   | "voice_reviewed"
   | "template_changed"
+  | "task_external_updated"
 
 export type ActivityEntry = { id: string; at: string; actorId: string | null; type: ActivityType; target: string; meetingId?: string | null }
 
