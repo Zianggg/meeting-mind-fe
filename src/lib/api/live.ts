@@ -251,6 +251,14 @@ export async function register(input: { fullname: string; email: string; passwor
   return signIn(input.email.trim().toLowerCase(), input.password)
 }
 
+/** Quên mật khẩu: máy chủ gửi link đặt lại tới email (trả như nhau dù email có tài khoản hay không). */
+export const requestPasswordReset = (email: string) =>
+  api<{ sent: boolean }>("/auth/forgot-password", { method: "POST", body: { email }, anonymous: true })
+
+/** Đặt mật khẩu mới bằng token trong link email. */
+export const resetPassword = (token: string, password: string) =>
+  api<{ reset: boolean }>("/auth/reset-password", { method: "POST", body: { token, password }, anonymous: true })
+
 /** Bỏ trống oldPass khi đặt mật khẩu lần đầu (tài khoản tạo bằng Google). */
 export function changePassword(oldPass: string, newPass: string) {
   return api("/user/me/password", { method: "PUT", body: { oldPass: oldPass || undefined, newPass } })

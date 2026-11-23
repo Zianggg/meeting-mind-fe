@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { CircleAlert, Eye, EyeOff, Lock, UserRound } from "lucide-react"
 import { toast } from "sonner"
@@ -136,6 +137,9 @@ export function LoginForm({ invite }: { invite?: string }) {
           </button>
         </span>
       </label>
+      <Link href="/reset-password" className="-mt-1.5 self-end text-[12.5px] font-semibold text-primary-text hover:underline">
+        Quên mật khẩu?
+      </Link>
       {error && (
         <p id="login-error" role="alert" className="-mt-1 flex items-center gap-1.5 text-[13px] font-medium text-bad">
           <CircleAlert className="size-4 shrink-0" />
