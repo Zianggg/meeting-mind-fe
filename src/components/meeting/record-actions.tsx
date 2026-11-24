@@ -36,9 +36,12 @@ export function RecordActions({ meeting }: { meeting: Meeting }) {
   }
   return (
     <>
-      <Button variant="destructive" onClick={() => openDialog({ kind: "record", meetingId: meeting.id })} disabled={rec.busy}>
-        ● Bắt đầu ghi âm
-      </Button>
+      {/* Cuộc họp nhập bản ghi (tải tệp lên) không ghi âm trực tiếp: chỉ tải thêm tệp. */}
+      {meeting.sourceType !== "upload" && (
+        <Button variant="destructive" onClick={() => openDialog({ kind: "record", meetingId: meeting.id })} disabled={rec.busy}>
+          ● Bắt đầu ghi âm
+        </Button>
+      )}
       <Button variant="soft" onClick={() => openDialog({ kind: "upload", meetingId: meeting.id })}>
         Tải tệp ghi âm
       </Button>
