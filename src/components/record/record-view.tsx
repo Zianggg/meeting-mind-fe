@@ -150,26 +150,8 @@ export function RecordView() {
     ) : (
       <Listening />
     ))
-  const pastNode = (
-    <>
-                {inOrder(rec.past).map((session) => (
-                  <section key={session.no} className="flex flex-col gap-3 border-t pt-3" aria-label={`Phiên ghi âm ${session.no}`}>
-                    <h3 className="text-xs font-bold text-muted-foreground">
-                      Phiên ghi âm {session.no} ·{" "}
-                      {new Date(session.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
-                      {session.lines.length} câu
-                    </h3>
-                    {inOrder(session.lines).map((l, k) => (
-                      <div key={k} className="flex items-start gap-2.5 text-muted-foreground">
-                        <span className="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold">{l.speaker}</span>
-                        <p className="min-w-0 flex-1 pt-0.5">{l.text}</p>
-                        <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
-                      </div>
-                    ))}
-                  </section>
-                ))}
-    </>
-  )
+  // Mỗi phiên ghi âm có transcript riêng: màn ghi chỉ hiện lời của phiên đang ghi,
+  // không hiện lại lời các lần ghi trước (xem ở tab Transcript của cuộc họp).
 
   if (!rec.session) {
     return (
@@ -410,7 +392,7 @@ export function RecordView() {
                   Bật phiên âm trực tiếp
                 </Button>
               </EmptyState>
-            ) : rec.lines.length === 0 && rec.past.length === 0 && !rec.interim && phase !== "recording" ? (
+            ) : rec.lines.length === 0 && !rec.interim && phase !== "recording" ? (
               <EmptyState
                 title="Bấm ghi âm để bắt đầu phiên âm"
                 description="Bật “Tự nhận người nói” thì mỗi câu được gắn người theo giọng; tắt thì chọn người đang nói ở trên. Người chưa rõ là “Người nói 1, 2…”, đặt tên được. Bấm vào tên ở một câu để sửa."
@@ -418,9 +400,9 @@ export function RecordView() {
               />
             ) : (
               <>
-                {/* Mặc định theo thời gian: câu sớm nhất ở trên, câu mới nối xuống dưới (các lần
-                    ghi trước nằm trên cùng). Đảo lại bằng nút "Mới nhất ở trên". */}
-                {newestFirst ? interimNode : pastNode}
+                {/* Mặc định theo thời gian: câu sớm nhất ở trên, câu mới nối xuống dưới. Đảo lại
+                    bằng nút "Mới nhất ở trên". */}
+                {newestFirst && interimNode}
                 {inOrder([...rec.lines.entries()]).map(([i, l]) => (
                   <div key={l.id} className="flex animate-rise items-start gap-2.5">
                     <DropdownMenu>
@@ -481,7 +463,7 @@ export function RecordView() {
                     <span className="pt-1 font-mono text-[11.5px] text-faint">{l.at}</span>
                   </div>
                 ))}
-                {newestFirst ? pastNode : interimNode}
+                {!newestFirst && interimNode}
               </>
             )}
           </div>
