@@ -37,7 +37,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full">
         <ThemeProvider>
           <TooltipProvider>{children}</TooltipProvider>
-          <Toaster position="bottom-right" />
+          {/* Chừa chỗ cho bot linh vật ở góc phải dưới. */}
+          <Toaster position="bottom-right" offset={{ bottom: 120, right: 24 }} />
         </ThemeProvider>
       </body>
     </html>

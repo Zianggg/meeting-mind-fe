@@ -2,6 +2,7 @@
 
 import { AppSidebar } from "@/components/layout/app-sidebar"
 import { AppTopbar } from "@/components/layout/app-topbar"
+import { MascotBot } from "@/components/layout/mascot-bot"
 import { RecordingBar } from "@/components/layout/recording-bar"
 import { FinishingDialog } from "@/components/record/finishing-dialog"
 import { OverlayHost } from "@/components/overlays/overlay-host"
@@ -31,6 +32,7 @@ export function AppShell({ initialRole, children }: { initialRole: UiRole; child
           <OverlayHost />
           <RecordingBar />
           <FinishingDialog />
+          <MascotBot />
         </UiProvider>
       </RecordingProvider>
     </WorkspaceProvider>
