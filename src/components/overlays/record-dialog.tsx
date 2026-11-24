@@ -32,6 +32,17 @@ const NO_MIC_HTTP =
 export const micAvailable = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia
 
 /** Mức âm thật của micro, vẽ thành cột chạy từ phải sang trái. */
+/**
+ * Tên micro gọn để danh sách chọn không tràn khỏi hộp thoại: bỏ phần mô tả phần cứng
+ * trong ngoặc ("Microphone Array (2- Intel® Smart Sound…)" → "Microphone Array"),
+ * cắt còn 40 ký tự; tên đầy đủ vẫn xem được khi rê chuột (title).
+ */
+export function micLabel(label: string, index: number) {
+  const short = label.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\s+/g, " ").trim()
+  const name = short || label.trim() || `Micro ${index + 1}`
+  return name.length > 40 ? `${name.slice(0, 39)}…` : name
+}
+
 export function MicLevel({ stream, bars = 24 }: { stream: MediaStream | null; bars?: number }) {
   const [levels, setLevels] = useState<number[]>(() => Array(bars).fill(0))
   useEffect(() => {
@@ -135,7 +146,8 @@ export function RecordDialog({ meetingId, onClose }: { meetingId?: string; onClo
 
   const start = async () => {
     playerRef.current?.pause()
-    const label = devices.find((d) => d.deviceId === deviceId)?.label || "Micro mặc định của máy"
+    const picked = devices.find((d) => d.deviceId === deviceId)
+    const label = picked ? micLabel(picked.label, devices.indexOf(picked)) : "Micro mặc định của máy"
     let target = meeting
     if (!target) {
       if (!quickTitle.trim()) return toast.error("Đặt tên cho cuộc họp")
@@ -205,8 +217,8 @@ export function RecordDialog({ meetingId, onClose }: { meetingId?: string; onClo
           {devices
             .filter((d) => d.deviceId && d.deviceId !== "default")
             .map((d, i) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label || `Micro ${i + 1}`}
+              <option key={d.deviceId} value={d.deviceId} title={d.label}>
+                {micLabel(d.label, i)}
               </option>
             ))}
         </NativeSelect>
