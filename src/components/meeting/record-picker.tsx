@@ -1,10 +1,17 @@
 "use client"
 
+import { ChevronDown } from "lucide-react"
 import { cn } from "cn"
 
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { Badge } from "@/components/ui/badge"
-import { NativeSelect } from "@/components/ui/native-select"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import type { MeetingRecordInfo } from "@/lib/api/live"
 import type { Meeting } from "@/lib/data/types"
 
@@ -28,10 +35,14 @@ const optionName = (r: MeetingRecordInfo) =>
     .filter(Boolean)
     .join(" · ")
 
+/** Phiên đang xem, ghi gọn trên tab: "Phiên 2 · Nháp" / "Lan · phiên 1 · Chờ duyệt". */
+const sessionName = (r: MeetingRecordInfo) =>
+  [r.mine ? `Phiên ${r.recordingNo}` : `${r.recordedByName} · phiên ${r.recordingNo}`, statusOf(r)].filter(Boolean).join(" · ")
+
 /**
  * Các bản ghi của cuộc họp mình xem được, mỗi lần ghi âm là một phiên. Hai tab
  * nhỏ "của tôi" / "của thư ký" (thêm "người khác" khi mình là người duyệt), mỗi
- * tab là một danh sách thả xuống cho gọn. Chọn phiên nào thì tab Transcript và
+ * tab bấm vào là sổ xuống danh sách phiên (gồm cả bản nháp). Chọn phiên nào thì tab Transcript và
  * Biên bản cùng hiện phiên đó.
  */
 export function RecordPicker({ meeting }: { meeting: Meeting }) {
@@ -51,47 +62,50 @@ export function RecordPicker({ meeting }: { meeting: Meeting }) {
   )
     .map((g) => ({ ...g, items: rec.list.filter((r) => groupOf(r) === g.key) }))
     .filter((g) => g.items.length)
-  const items = groups.find((g) => g.key === active)?.items ?? []
-  const status = statusOf(selected)
 
   return (
     <div className="mb-3.5 flex flex-wrap items-center gap-2 text-[13px]">
-      <div className="flex rounded-full bg-muted p-0.5" role="tablist" aria-label="Phiên ghi âm">
-        {groups.map((g) => (
-          <button
-            key={g.key}
-            type="button"
-            role="tab"
-            aria-selected={g.key === active}
-            // Sang tab khác thì mở phiên mới nhất của nhóm đó.
-            onClick={() => g.key !== active && selectRecord(meeting.id, g.items[0].id)}
-            className={cn(
-              "rounded-full px-3 py-1 text-xs font-semibold transition-colors",
-              g.key === active ? "bg-background text-primary-text shadow-sm" : "text-muted-foreground hover:text-foreground"
-            )}
-          >
-            {g.label}
-            <span className="ml-1.5 text-faint">{g.items.length}</span>
-          </button>
-        ))}
+      <div className="flex flex-wrap rounded-full bg-muted p-0.5" role="tablist" aria-label="Phiên ghi âm">
+        {groups.map((g) => {
+          const on = g.key === active
+          return (
+            <DropdownMenu key={g.key}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+                    on ? "bg-background text-primary-text shadow-sm" : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  {g.label}
+                  {/* Tab đang mở ghi luôn phiên đang xem để khỏi cần ô chọn riêng. */}
+                  {on ? (
+                    <span className="font-medium text-foreground">· {sessionName(selected)}</span>
+                  ) : (
+                    <span className="ml-0.5 text-faint">{g.items.length}</span>
+                  )}
+                  <ChevronDown className="size-3.5 opacity-70" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-60">
+                <DropdownMenuRadioGroup
+                  value={on ? selected.id : ""}
+                  onValueChange={(id) => id !== selected.id && selectRecord(meeting.id, id)}
+                >
+                  {g.items.map((r) => (
+                    <DropdownMenuRadioItem key={r.id} value={r.id}>
+                      {optionName(r)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )
+        })}
       </div>
-      <NativeSelect
-        value={selected.id}
-        onChange={(e) => e.target.value !== selected.id && selectRecord(meeting.id, e.target.value)}
-        aria-label="Chọn phiên ghi âm"
-        className="w-auto min-w-56"
-      >
-        {items.map((r) => (
-          <option key={r.id} value={r.id}>
-            {optionName(r)}
-          </option>
-        ))}
-      </NativeSelect>
-      {status && (
-        <Badge variant={status === "Đã duyệt" ? "ok" : status === "Chờ duyệt" ? "warn" : "default"} dot={false}>
-          {status}
-        </Badge>
-      )}
       {selected.designated && (
         <Badge variant="info" dot={false} title="Người được chỉ định ghi âm: ai tham dự cũng xem được transcript sau khi PM duyệt">
           Thư ký
