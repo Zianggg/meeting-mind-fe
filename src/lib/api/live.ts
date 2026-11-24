@@ -209,7 +209,7 @@ function createOwnWorkspace(name: string) {
 
 /** Đăng ký: cách đăng nhập máy chủ đang bật. */
 export const authProviders = () =>
-  api<{ google: string | null; inviteByEmail: boolean }>("/auth/providers", { anonymous: true })
+  api<{ google: string | null; inviteByEmail: boolean; botName?: string }>("/auth/providers", { anonymous: true })
 
 export type InviteInfo = { workspaceName: string; inviterName: string; email: string; role: WorkspaceRole }
 
@@ -979,7 +979,9 @@ export type BotStatus = "queued" | "joining" | "waiting_admission" | "recording"
 export type BotSession = { _id: string; status: BotStatus; error?: string | null; startedAt?: string | null }
 
 export const getBot = (meetingId: string) => api<BotSession | null>(`/workflow/meetings/${meetingId}/bot`)
-export const inviteBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot`, { method: "POST" })
+/** Mời bot; có `joinAt` (ISO) thì bot vào phòng đúng lúc đó, không thì vào ngay. */
+export const inviteBot = (meetingId: string, joinAt?: string) =>
+  api<BotSession>(`/workflow/meetings/${meetingId}/bot`, { method: "POST", body: joinAt ? { joinAt } : {} })
 export const stopBot = (meetingId: string) => api<BotSession>(`/workflow/meetings/${meetingId}/bot/stop`, { method: "POST" })
 
 /* ---------- Tri thức: hỏi đáp, nguồn, tài liệu cuộc họp ---------- */

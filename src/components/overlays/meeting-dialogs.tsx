@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Bot, CalendarDays, Link2, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -312,6 +312,18 @@ export function UploadDialog({ meetingId, onClose }: { meetingId?: string; onClo
 
 /* ---------- Mời bot (giai đoạn Tiếp theo — ARCHITECTURE §8) ---------- */
 
+/** Tên bot hiện trong phòng họp, theo cấu hình máy chủ (bot dùng tên tài khoản Google của nó). */
+function useBotName() {
+  const [name, setName] = useState("MeetingMind Bot")
+  useEffect(() => {
+    live
+      .authProviders()
+      .then((p) => p.botName && setName(p.botName))
+      .catch(() => {})
+  }, [])
+  return name
+}
+
 export function BotDialog({ onClose }: { onClose: Close }) {
   const router = useRouter()
   const { reloadWorkspace } = useWorkspace()
@@ -325,8 +337,18 @@ export function BotDialog({ onClose }: { onClose: Close }) {
   const [link, setLink] = useState("")
   const [name, setName] = useState("")
   const [projectId, setProjectId] = useState("")
+  // Bot vào phòng: ngay, đúng giờ họp, hoặc trước giờ họp 2 phút (Core hẹn giờ gửi lệnh).
+  const [timing, setTiming] = useState<"now" | "start" | "early">("now")
+  const botName = useBotName()
+  const event = events.find((m) => m.id === picked)
+  const startMs = event ? new Date(`${event.date}T${event.time}:00`).getTime() : NaN
+  /** Thời điểm bot vào phòng; trống = ngay. Giờ đã qua thì cũng vào ngay. */
+  const joinAt = () => {
+    if (tab !== "cal" || timing === "now" || Number.isNaN(startMs)) return undefined
+    const at = startMs - (timing === "early" ? 2 * 60_000 : 0)
+    return at > Date.now() ? new Date(at).toISOString() : undefined
+  }
 
-  // Core chưa có bộ hẹn giờ: bot vào phòng ngay khi được mời.
   const submit = () => {
     if (tab === "link" && !/^https:\/\/meet\.google\.com\/\S+/.test(link.trim()))
       return toast.error("Link Google Meet chưa đúng định dạng")
@@ -344,13 +366,21 @@ export function BotDialog({ onClose }: { onClose: Close }) {
               participantIds: [ME],
             })
           : picked
-      await live.inviteBot(id)
+      const at = joinAt()
+      await live.inviteBot(id, at)
       await reloadWorkspace()
-      return id
+      return { id, at }
     }
     run()
-      .then((id) => {
-        toast.success("Bot đang vào phòng", { description: "Bấm Cho vào (Admit) trong Google Meet khi bot xin vào." })
+      .then(({ id, at }) => {
+        if (at) {
+          const d = new Date(at)
+          toast.success(`Bot sẽ vào phòng lúc ${d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })}`, {
+            description: "Bấm Cho vào (Admit) trong Google Meet khi bot xin vào.",
+          })
+        } else {
+          toast.success("Bot đang vào phòng", { description: "Bấm Cho vào (Admit) trong Google Meet khi bot xin vào." })
+        }
         onClose()
         router.push(`/meetings/${id}`)
       })
@@ -369,7 +399,7 @@ export function BotDialog({ onClose }: { onClose: Close }) {
             Hủy
           </Button>
           <Button onClick={submit} disabled={pending}>
-            {pending ? "Đang mời…" : "Mời bot vào ngay"}
+            {pending ? "Đang mời…" : tab === "cal" && timing !== "now" ? "Hẹn bot vào phòng" : "Mời bot vào ngay"}
           </Button>
         </>
       }
@@ -424,6 +454,21 @@ export function BotDialog({ onClose }: { onClose: Close }) {
           </FieldRow>
         </>
       )}
+      {tab === "cal" && (
+        <FormField label="Bot vào phòng">
+          <Segmented
+            name="bot-timing"
+            label="Bot vào phòng"
+            value={timing}
+            onChange={setTiming}
+            options={[
+              { value: "now", label: "Ngay bây giờ" },
+              { value: "start", label: "Đúng giờ họp" },
+              { value: "early", label: "Trước 2 phút" },
+            ]}
+          />
+        </FormField>
+      )}
       <InfoCard
         icon={
           <span className="grid size-9.5 shrink-0 place-items-center rounded-xl bg-linear-to-br from-[#8FB3FF] to-[#4C7CEB] text-white">
@@ -432,7 +477,7 @@ export function BotDialog({ onClose }: { onClose: Close }) {
         }
         aside={<span className="rounded-full bg-ok-soft px-2.5 py-0.75 text-xs font-semibold text-ok">Google Meet</span>}
       >
-        <b>MeetingMind Bot</b>
+        <b>{botName}</b>
         <br />
         <span className="text-muted-foreground">Tên hiển thị trong phòng họp. Chủ phòng cần cho bot vào.</span>
       </InfoCard>
