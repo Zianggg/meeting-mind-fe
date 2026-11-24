@@ -1,7 +1,7 @@
 import { cn } from "cn"
 
 import { Badge } from "@/components/ui/badge"
-import { TODAY, phaseMeta } from "@/lib/data/meetings"
+import { TODAY, phaseMeta, isPastDue, pastDueMeta } from "@/lib/data/meetings"
 import { getProject, personalProject } from "@/lib/data/projects"
 import { priorityMeta, taskStatusMeta } from "@/lib/data/tasks"
 import type { ActionItem, Meeting, MeetingPhase, Priority, TaskStatus } from "@/lib/data/types"
@@ -59,8 +59,9 @@ export function ProjectTag({ projectId, className }: { projectId: string | null;
   )
 }
 
-export function PhaseBadge({ phase }: { phase: MeetingPhase }) {
-  const meta = phaseMeta[phase]
+/** Nhãn trạng thái cuộc họp; có `meeting` thì cuộc họp lên lịch đã qua giờ hiện "Quá giờ". */
+export function PhaseBadge({ phase, meeting }: { phase: MeetingPhase; meeting?: Meeting }) {
+  const meta = meeting && isPastDue(meeting) ? pastDueMeta : phaseMeta[phase]
   return <Badge variant={meta.tone}>{meta.label}</Badge>
 }
 

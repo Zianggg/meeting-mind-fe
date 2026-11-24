@@ -207,7 +207,7 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
             {relativeDay(meeting.date)} · {meeting.time} – {addMinutes(meeting.time, meeting.durationMin)}
           </span>
           <span>{sourceLabel[meeting.sourceType]}</span>
-          <PhaseBadge phase={meeting.phase} />
+          <PhaseBadge phase={meeting.phase} meeting={meeting} />
         </div>
       </div>
       {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}

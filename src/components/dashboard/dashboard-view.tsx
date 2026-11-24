@@ -287,7 +287,7 @@ function AdminBlocks() {
           {inPipeline.slice(0, 3).map((m) => (
             <Link key={m.id} href={`/meetings/${m.id}`} className={rowLinkClass}>
               <RowTitle>{m.title}</RowTitle>
-              <PhaseBadge phase={m.phase} />
+              <PhaseBadge phase={m.phase} meeting={m} />
             </Link>
           ))}
         </ListPanel>

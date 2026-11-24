@@ -112,7 +112,7 @@ export function ProjectDetail({ id }: { id: string }) {
                     </TableCell>
                     <TableCell>{sourceLabel[m.sourceType]}</TableCell>
                     <TableCell>
-                      <PhaseBadge phase={m.phase} />
+                      <PhaseBadge phase={m.phase} meeting={m} />
                     </TableCell>
                   </TableRow>
                 ))}

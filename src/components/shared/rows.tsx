@@ -22,7 +22,7 @@ export function MeetingRow({ meeting }: { meeting: Meeting }) {
           {meeting.time} · {getProject(meeting.projectId)?.name ?? "Cá nhân"}
         </span>
       </RowTitle>
-      <PhaseBadge phase={meeting.phase} />
+      <PhaseBadge phase={meeting.phase} meeting={meeting} />
     </Link>
   )
 }

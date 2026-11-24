@@ -17,7 +17,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useViews } from "@/hooks/use-views"
-import { TODAY, processingSteps, sourceLabel } from "@/lib/data/meetings"
+import { TODAY, processingSteps, sourceLabel, isPastDue } from "@/lib/data/meetings"
 import type { Meeting, SourceType } from "@/lib/data/types"
 import { addDays } from "@/lib/format"
 import { matchesSearch } from "@/lib/text"
@@ -104,7 +104,9 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
       (!mode || m.sourceType === mode) &&
       matchesTime(m, time)
   )
-  if (view === "upcoming" || status === "upcoming") rows = [...rows].sort(byStart)
+  // Sắp tới: gần nhất trước; cuộc họp đã quá giờ (chưa ai ghi) dồn xuống cuối.
+  if (view === "upcoming" || status === "upcoming")
+    rows = [...rows].sort((a, b) => Number(isPastDue(a)) - Number(isPastDue(b)) || byStart(a, b))
 
   const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
   const current = Math.min(page, pages)
@@ -197,7 +199,7 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
                     <AvatarStack ids={m.participants.map((p) => p.userId)} />
                   </TableCell>
                   <TableCell>
-                    <PhaseBadge phase={m.phase} />
+                    <PhaseBadge phase={m.phase} meeting={m} />
                   </TableCell>
                 </TableRow>
               ))}
