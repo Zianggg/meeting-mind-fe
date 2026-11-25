@@ -323,6 +323,63 @@
   from { transform: translateY(0) rotate(0); opacity: 1; }
   to { transform: translateY(-26px) rotate(160deg); opacity: 0; }
 }
+.mascot .mascot-love .mascot-body {
+  animation: mascot-pulse 0.9s ease-in-out infinite;
+}
+.mascot .mascot-curious .mascot-body {
+  animation: mascot-tilt 1.6s ease-in-out infinite;
+}
+.mascot .mascot-sleepy .mascot-body {
+  animation: mascot-breathe 3.6s ease-in-out infinite;
+}
+.mascot .mascot-dizzy .mascot-body {
+  animation: mascot-wobble 0.6s ease-in-out infinite;
+}
+.mascot .mascot-dizzy .mascot-stars {
+  transform-origin: 60px 22px;
+  animation: mascot-spin 1.2s linear infinite;
+}
+.mascot .mascot-heart {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-pulse 0.6s ease-in-out infinite;
+}
+.mascot .mascot-float-up,
+.mascot .mascot-zzz text {
+  animation: mascot-rise 2s ease-out infinite;
+}
+.mascot .mascot-zzz text:nth-child(2) { animation-delay: 0.4s; }
+.mascot .mascot-zzz text:nth-child(3) { animation-delay: 0.8s; }
+.mascot .mascot-question {
+  transform-box: fill-box;
+  transform-origin: bottom;
+  animation: mascot-tilt 1.2s ease-in-out infinite;
+}
+@keyframes mascot-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+@keyframes mascot-tilt {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-8deg); }
+}
+@keyframes mascot-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(1.03, 0.97) translateY(2px); }
+}
+@keyframes mascot-wobble {
+  0%, 100% { transform: rotate(0); }
+  25% { transform: rotate(-7deg); }
+  75% { transform: rotate(7deg); }
+}
+@keyframes mascot-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes mascot-rise {
+  0% { transform: translateY(4px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(-12px); opacity: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .mascot * { animation: none !important; transition: none !important; }
 }
