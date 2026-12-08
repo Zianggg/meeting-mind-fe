@@ -34,6 +34,7 @@ Một mục menu không hiện ra thường là do tài khoản không đủ quy
 - Nút "Cuộc họp mới" trên thanh bên: nhập tiêu đề, thời gian, dự án, hình thức (trực tuyến có link, trực tiếp, hoặc nhập bản ghi), agenda, người tham dự.
 - Họp trực tiếp: nút "Ghi âm" (hoặc "Bắt đầu ghi âm" ở cuộc họp hôm nay) → chọn micro, nghe thử → ghi. Trong lúc ghi có thể tạm dừng, đánh dấu đoạn quan trọng, ghi chú nhanh, xem phiên âm trực tiếp. Bấm Kết thúc thì hệ thống tải lên → phiên âm → phân tích → hoàn tất.
 - Họp trực tuyến (Google Meet): nút "Mời bot", dán link phòng họp, có thể hẹn giờ bot vào phòng. Người chủ phòng cần cho bot vào. Bot ghi âm rồi xử lý như trên.
+- Hỏi bot ngay trong khung chat của Google Meet: gõ tin bắt đầu bằng "@bot", "bot ơi" hoặc "MeetingMind" kèm câu hỏi, ví dụ "@bot hạn nộp báo cáo là khi nào?". Bot trả lời trong chat (tin bắt đầu bằng 🤖, kèm dòng Nguồn) sau vài giây, dựa trên tài liệu và nội dung các cuộc họp CÙNG DỰ ÁN mà người mời bot được xem; cuộc họp không thuộc dự án nào thì chỉ dựa trên chính cuộc họp đó. Chat thường không gọi bot thì bot không trả lời. Bot chưa biết nội dung đang nói trong cuộc họp hiện tại (phần đó có sau khi họp xong và xử lý). Chủ phòng tắt "Let participants send messages" thì bot không gửi được câu trả lời. Muốn bot trả lời được về tài liệu, tải tài liệu trước ở khung Tài liệu trong tab Thông tin của một cuộc họp cùng dự án, hoặc ở trang Tri thức.
 - Có sẵn tệp ghi âm: nút "Tải tệp" để tải lên và phiên âm.
 - Cuộc họp đang xử lý hiện tiến trình; nếu lỗi có nút tải lại tệp.
 
