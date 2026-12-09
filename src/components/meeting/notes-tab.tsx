@@ -3,34 +3,19 @@
 import { useState } from "react"
 import { toast } from "sonner"
 
+import { noteTypeMeta, useVisibleNotes } from "@/components/meeting/meeting-meta"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { SourceStamp } from "@/components/shared/labels"
 import { Panel, PanelHeader } from "@/components/shared/panel"
 import { PersonAvatar } from "@/components/shared/person"
-import { Badge, type BadgeVariant } from "@/components/ui/badge"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
 import { ME } from "@/lib/data/people"
 import type { Meeting, NoteType } from "@/lib/data/types"
-
-export const noteTypeMeta: Record<NoteType, { label: string; tone: BadgeVariant }> = {
-  info: { label: "Thông tin", tone: "default" },
-  decision: { label: "Quyết định", tone: "ok" },
-  action: { label: "Đầu việc", tone: "info" },
-  question: { label: "Câu hỏi", tone: "warn" },
-  idea: { label: "Ý tưởng", tone: "ai" },
-  clarify: { label: "Cần làm rõ", tone: "warn" },
-  mark: { label: "Đánh dấu", tone: "info" },
-}
-
-/** Ghi chú cá nhân của người khác không hiển thị (§6.7). */
-export function useVisibleNotes(meetingId: string) {
-  const { notes } = useWorkspace()
-  return (notes[meetingId] ?? []).filter((n) => n.visibility === "shared" || n.authorId === ME)
-}
 
 export function NotesTab({ meeting }: { meeting: Meeting }) {
   const { access, addNotes, toggleNoteInMinutes } = useWorkspace()

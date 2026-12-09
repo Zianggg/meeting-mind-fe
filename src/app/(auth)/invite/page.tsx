@@ -2,7 +2,8 @@ import type { Metadata } from "next"
 
 import { InviteView } from "@/components/auth/invite-view"
 
-export const metadata: Metadata = { title: "Lời mời" }
+/** Link mang token riêng của từng người: không lập chỉ mục. */
+export const metadata: Metadata = { title: "Lời mời", robots: { index: false, follow: false } }
 
 /** Link trong email mời: /invite?token=… */
 export default async function InvitePage({ searchParams }: PageProps<"/invite">) {

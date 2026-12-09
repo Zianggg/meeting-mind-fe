@@ -6,7 +6,7 @@ import { AlignLeft, Download, Mic, Pause, Pencil, Play, Plus, RotateCcw, Square,
 import { toast } from "sonner"
 import { cn } from "cn"
 
-import { noteTypeMeta } from "@/components/meeting/notes-tab"
+import { noteTypeMeta } from "@/components/meeting/meeting-meta"
 import { MicLevel } from "@/components/overlays/record-dialog"
 import { GUEST_PREFIX, type GuestSpeaker, speechRecognitionCtor, useRecording } from "@/components/providers/recording-store"
 import { useUi } from "@/components/providers/ui-store"

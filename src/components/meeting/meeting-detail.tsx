@@ -1,16 +1,14 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { toast } from "sonner"
 
 import { BotControl } from "@/components/meeting/bot-control"
+import { minutesStatusLabel, useVisibleNotes } from "@/components/meeting/meeting-meta"
 import { RecordActions, canRecord } from "@/components/meeting/record-actions"
-import { MinutesTab, minutesStatusLabel } from "@/components/meeting/minutes-tab"
-import { NotesTab, useVisibleNotes } from "@/components/meeting/notes-tab"
 import { OverviewTab } from "@/components/meeting/overview-tab"
-import { PrintableMinutes } from "@/components/meeting/printable-minutes"
-import { TasksTab } from "@/components/meeting/tasks-tab"
 import { TranscriptTab } from "@/components/meeting/transcript-tab"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -20,10 +18,32 @@ import { DateTile, PhaseBadge, ProjectTag } from "@/components/shared/labels"
 import { Panel } from "@/components/shared/panel"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { sourceLabel } from "@/lib/data/meetings"
 import type { Meeting } from "@/lib/data/types"
 import { addMinutes, relativeDay } from "@/lib/format"
+
+/*
+ * Tab mặc định (Thông tin với cuộc họp sắp tới, Transcript với cuộc họp đã ghi)
+ * nạp sẵn. Ghi chú, Biên bản, Task chỉ cần khi bấm sang tab đó (Radix Tabs không
+ * gắn tab ẩn), nên tách chunk riêng: lần đầu mở tab (bấm hoặc "?tab=...") thấy
+ * khung chờ ngắn thay vì nội dung sai, các lần sau hiện ngay.
+ */
+const NotesTab = dynamic(() => import("@/components/meeting/notes-tab").then((m) => m.NotesTab), {
+  loading: TabLoading,
+})
+const MinutesTab = dynamic(() => import("@/components/meeting/minutes-tab").then((m) => m.MinutesTab), {
+  loading: TabLoading,
+})
+const TasksTab = dynamic(() => import("@/components/meeting/tasks-tab").then((m) => m.TasksTab), {
+  loading: TabLoading,
+})
+/** Bản in chỉ hiện khi in (print:block): tải sau khi trang đã tương tác được. */
+const PrintableMinutes = dynamic(
+  () => import("@/components/meeting/printable-minutes").then((m) => m.PrintableMinutes),
+  { ssr: false }
+)
 
 export type MeetingTab = "overview" | "transcript" | "notes" | "minutes" | "tasks"
 
@@ -212,5 +232,17 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
       </div>
       {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
     </div>
+  )
+}
+
+/** Khung chờ khi chunk của tab chưa về (chỉ ở lần đầu mở tab đó). */
+function TabLoading() {
+  return (
+    <Panel className="flex flex-col gap-3 p-4.5" aria-busy aria-label="Đang tải">
+      <Skeleton className="h-5 w-40" />
+      <Skeleton className="h-4 w-full" />
+      <Skeleton className="h-4 w-11/12" />
+      <Skeleton className="h-4 w-4/5" />
+    </Panel>
   )
 }

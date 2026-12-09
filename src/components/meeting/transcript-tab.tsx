@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { memo, useCallback, useMemo, useState } from "react"
 import { Check, CircleAlert, LoaderCircle, Mic } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
@@ -20,7 +20,7 @@ import { InfoHint } from "@/components/ui/info-hint"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { people } from "@/lib/data/people"
-import type { Meeting } from "@/lib/data/types"
+import type { Meeting, TranscriptSegment } from "@/lib/data/types"
 import { relativeDay } from "@/lib/format"
 import { matchesSearch } from "@/lib/text"
 
@@ -116,7 +116,15 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
   const canEdit = !!rec?.can.editTranscript
   const record = useSelectedRecord(meeting.id)
   // Phụ đề trực tiếp (extension) không có tệp âm thanh để nghe lại.
-  const player = useRecordAudio(meeting.id, record && record.source !== "live_caption" ? record.id : null)
+  const hasAudio = !!record && record.source !== "live_caption"
+  const player = useRecordAudio(meeting.id, hasAudio ? record.id : null)
+  // `seek` ổn định (useCallback trong useRecordAudio) nên onSeek cũng ổn định:
+  // TranscriptRow (memo) không vẽ lại chỉ vì nhận hàm mới.
+  const { seek } = player
+  const onSeek = useCallback((at: string) => void seek(secondsOf(at)), [seek])
+  // Mốc giây của từng câu: tính một lần theo transcript, không tính lại mỗi lần
+  // thanh phát báo giờ mới (timeupdate ~4 lần/giây).
+  const starts = useMemo(() => segments.map((s) => secondsOf(s.at)), [segments])
 
   // Bản ghi của người khác chưa duyệt thì không xem được.
   if (rec && !rec.list.length) {
@@ -140,8 +148,7 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
 
   const speakers = [...new Set(segments.map((s) => s.speaker))]
   // Câu đang phát (theo mốc bắt đầu) để tô sáng khi nghe lại.
-  const playingIndex =
-    player.state === "ready" ? segments.reduce((found, s, i) => (secondsOf(s.at) <= player.time ? i : found), -1) : -1
+  const playingIndex = player.state === "ready" ? starts.reduce((found, t, i) => (t <= player.time ? i : found), -1) : -1
   // Tên tự nhập cho người ngoài dự án: không phải thành viên, khác nhãn máy đặt.
   const isGuestName = (speaker: string) => !isPerson(speaker) && segments.some((s) => s.speaker === speaker && s.rawLabel && s.rawLabel !== speaker)
   const saveGuest = (speaker: string) => {
@@ -165,65 +172,25 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
       <RecordPicker meeting={meeting} />
       <div className="grid items-start gap-4.5 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <Panel>
-          {record && record.source !== "live_caption" && <AudioBar player={player} />}
+          {hasAudio && <AudioBar player={player} />}
           <div className="border-b px-4.5 py-2.5">
             <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm trong transcript…" aria-label="Tìm trong transcript" />
           </div>
           <ol>
-            {segments.map((s, i) =>
-              matchesSearch(query, s.text, isPerson(s.speaker) ? people[s.speaker].name : s.speaker) ? (
-                <li
+            {segments.map((s, i) => {
+              const name = isPerson(s.speaker) ? people[s.speaker].name : s.speaker
+              return matchesSearch(query, s.text, name) ? (
+                <TranscriptRow
                   key={`${s.at}-${i}`}
-                  className={cn(
-                    "grid gap-1 border-t px-4.5 py-3.25 first:border-t-0 sm:grid-cols-[110px_1fr] sm:gap-3",
-                    s.tag === "task" && "bg-primary-soft",
-                    i === playingIndex && "bg-ai-soft/60"
-                  )}
-                >
-                  <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
-                    <span className={cn(!isPerson(s.speaker) && "text-ai")}>
-                      {isPerson(s.speaker) ? people[s.speaker].name : s.speaker}
-                      {s.identityStatus === "suggested" && (
-                        <span className="block text-[11px] font-medium whitespace-nowrap text-ai" title="Gợi ý theo giọng đã đăng ký, chưa xác nhận">
-                          gợi ý theo giọng
-                        </span>
-                      )}
-                    </span>
-                    {record && record.source !== "live_caption" ? (
-                      <button
-                        type="button"
-                        onClick={() => void player.seek(secondsOf(s.at))}
-                        title="Nghe từ câu này"
-                        className="w-fit font-mono text-xs font-medium text-primary-text hover:underline"
-                      >
-                        {s.at}
-                      </button>
-                    ) : (
-                      <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{s.at}</span>
-                    )}
-                    {multilingual && s.language && (
-                      <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(s.language)}>
-                        {s.language}
-                      </span>
-                    )}
-                  </div>
-                  <p className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    {s.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{s.text}</mark> : s.text}
-                    {s.tag && s.tag !== "unclear" && tagBadge[s.tag]}
-                    {s.machineText && (
-                      <InfoHint label="AI đã sửa lỗi nghe ở dòng này, xem lời máy nghe ban đầu">
-                        AI đã sửa lỗi nghe ở dòng này. Máy nghe ban đầu: “{s.machineText}”
-                      </InfoHint>
-                    )}
-                    {s.overlapping && (
-                      <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
-                        Nói chồng · nên nghe lại
-                      </Badge>
-                    )}
-                  </p>
-                </li>
+                  segment={s}
+                  name={name}
+                  active={i === playingIndex}
+                  canSeek={hasAudio}
+                  multilingual={multilingual}
+                  onSeek={onSeek}
+                />
               ) : null
-            )}
+            })}
           </ol>
         </Panel>
 
@@ -369,3 +336,81 @@ function TranscriptView({ meeting }: { meeting: Meeting }) {
     </>
   )
 }
+
+/**
+ * Một câu transcript. Bọc React.memo vì TranscriptView vẽ lại mỗi lần thanh phát
+ * báo giờ mới (timeupdate ~4 lần/giây) và mỗi phím gõ ở ô tìm kiếm; transcript cả
+ * buổi họp có hàng trăm câu. Props chỉ gồm giá trị nguyên thủy, segment giữ nguyên
+ * tham chiếu từ store và onSeek ổn định, nên mỗi nhịp chỉ hai hàng đổi `active`
+ * (câu cũ và câu đang phát) vẽ lại.
+ */
+const TranscriptRow = memo(function TranscriptRow({
+  segment,
+  name,
+  active,
+  canSeek,
+  multilingual,
+  onSeek,
+}: {
+  segment: TranscriptSegment
+  /** Tên hiển thị: thành viên theo hồ sơ, người lạ theo nhãn. */
+  name: string
+  /** Câu đang phát khi nghe lại: tô sáng. */
+  active: boolean
+  /** Có tệp âm thanh để bấm mốc giờ nghe lại (phụ đề trực tiếp thì không). */
+  canSeek: boolean
+  multilingual: boolean
+  onSeek: (at: string) => void
+}) {
+  return (
+    <li
+      className={cn(
+        "grid gap-1 border-t px-4.5 py-3.25 first:border-t-0 sm:grid-cols-[110px_1fr] sm:gap-3",
+        segment.tag === "task" && "bg-primary-soft",
+        active && "bg-ai-soft/60"
+      )}
+    >
+      <div className="flex gap-2.5 text-[13px] font-semibold sm:flex-col sm:gap-0.5">
+        <span className={cn(!isPerson(segment.speaker) && "text-ai")}>
+          {name}
+          {segment.identityStatus === "suggested" && (
+            <span className="block text-[11px] font-medium whitespace-nowrap text-ai" title="Gợi ý theo giọng đã đăng ký, chưa xác nhận">
+              gợi ý theo giọng
+            </span>
+          )}
+        </span>
+        {canSeek ? (
+          <button
+            type="button"
+            onClick={() => onSeek(segment.at)}
+            title="Nghe từ câu này"
+            className="w-fit font-mono text-xs font-medium text-primary-text hover:underline"
+          >
+            {segment.at}
+          </button>
+        ) : (
+          <span className="w-fit font-mono text-xs font-medium text-muted-foreground">{segment.at}</span>
+        )}
+        {multilingual && segment.language && (
+          <span className="w-fit rounded bg-muted px-1.5 font-mono text-[11px] font-medium text-muted-foreground uppercase" title={languageName(segment.language)}>
+            {segment.language}
+          </span>
+        )}
+      </div>
+      <p className="flex min-w-0 flex-wrap items-center gap-1.5">
+        {segment.tag === "unclear" ? <mark className="rounded bg-ai-soft px-1 text-ai">{segment.text}</mark> : segment.text}
+        {segment.tag && segment.tag !== "unclear" && tagBadge[segment.tag]}
+        {segment.machineText && (
+          <InfoHint label="AI đã sửa lỗi nghe ở dòng này, xem lời máy nghe ban đầu">
+            AI đã sửa lỗi nghe ở dòng này. Máy nghe ban đầu: “{segment.machineText}”
+          </InfoHint>
+        )}
+        {segment.overlapping && (
+          <Badge variant="warn" title="Có người nói chồng ở đoạn này; bản chép có thể thiếu lời người kia.">
+            Nói chồng · nên nghe lại
+          </Badge>
+        )}
+      </p>
+    </li>
+  )
+})

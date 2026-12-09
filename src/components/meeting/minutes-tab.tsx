@@ -5,7 +5,7 @@ import { CircleAlert, FileText, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
-import { useVisibleNotes } from "@/components/meeting/notes-tab"
+import { useVisibleNotes } from "@/components/meeting/meeting-meta"
 import { RecordPicker, useSelectedRecord } from "@/components/meeting/record-picker"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -17,12 +17,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { ME, getPerson } from "@/lib/data/people"
 import type { LiveMinutes } from "@/lib/api/adapters"
 import type { Meeting, MinutesStatus } from "@/lib/data/types"
-
-export const minutesStatusLabel: Record<MinutesStatus, string> = {
-  draft: "Nháp",
-  pending_approval: "Chờ duyệt",
-  approved: "Đã duyệt",
-}
 
 const steps: { key: MinutesStatus; label: string }[] = [
   { key: "draft", label: "Bản nháp" },

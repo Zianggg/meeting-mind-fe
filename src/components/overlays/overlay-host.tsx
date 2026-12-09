@@ -1,19 +1,36 @@
 "use client"
 
-import { AnswerClarificationDialog, ClarifyDialog } from "@/components/overlays/clarification-dialogs"
-import { BotDialog, NewMeetingDialog, UploadDialog } from "@/components/overlays/meeting-dialogs"
-import {
-  BlockReasonDialog,
-  IgnoreRiskDialog,
-  InviteDialog,
-  AddProjectMemberDialog,
-  NewProjectDialog,
-  RejectMinutesDialog,
-  ShareDialog,
-} from "@/components/overlays/misc-dialogs"
-import { RecordDialog } from "@/components/overlays/record-dialog"
+import dynamic from "next/dynamic"
+
 import { TaskDrawer } from "@/components/overlays/task-drawer"
 import { useUi } from "@/components/providers/ui-store"
+
+/*
+ * Hộp thoại chỉ cần khi người dùng bấm mở, nên mỗi tệp hộp thoại là một chunk
+ * riêng (next/dynamic), không nằm trong bundle đầu mà mọi trang trong app phải tải.
+ * Chunk tải khi `dialog.kind` tương ứng được bật lần đầu; các hộp thoại chung một
+ * tệp dùng chung một chunk. Không cần fallback: hộp thoại hiện ra khi chunk về
+ * (lần đầu, thường vài chục ms), không có nội dung sai nào hiện trước.
+ */
+const NewMeetingDialog = dynamic(() => import("@/components/overlays/meeting-dialogs").then((m) => m.NewMeetingDialog))
+const UploadDialog = dynamic(() => import("@/components/overlays/meeting-dialogs").then((m) => m.UploadDialog))
+const BotDialog = dynamic(() => import("@/components/overlays/meeting-dialogs").then((m) => m.BotDialog))
+const RecordDialog = dynamic(() => import("@/components/overlays/record-dialog").then((m) => m.RecordDialog))
+const NewProjectDialog = dynamic(() => import("@/components/overlays/misc-dialogs").then((m) => m.NewProjectDialog))
+const AddProjectMemberDialog = dynamic(() =>
+  import("@/components/overlays/misc-dialogs").then((m) => m.AddProjectMemberDialog)
+)
+const InviteDialog = dynamic(() => import("@/components/overlays/misc-dialogs").then((m) => m.InviteDialog))
+const ShareDialog = dynamic(() => import("@/components/overlays/misc-dialogs").then((m) => m.ShareDialog))
+const IgnoreRiskDialog = dynamic(() => import("@/components/overlays/misc-dialogs").then((m) => m.IgnoreRiskDialog))
+const BlockReasonDialog = dynamic(() => import("@/components/overlays/misc-dialogs").then((m) => m.BlockReasonDialog))
+const RejectMinutesDialog = dynamic(() =>
+  import("@/components/overlays/misc-dialogs").then((m) => m.RejectMinutesDialog)
+)
+const ClarifyDialog = dynamic(() => import("@/components/overlays/clarification-dialogs").then((m) => m.ClarifyDialog))
+const AnswerClarificationDialog = dynamic(() =>
+  import("@/components/overlays/clarification-dialogs").then((m) => m.AnswerClarificationDialog)
+)
 
 /** Gắn drawer task và mọi hộp thoại dùng chung vào một chỗ. */
 export function OverlayHost() {
