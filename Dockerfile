@@ -7,7 +7,9 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
 ARG MM_API_URL=http://api-gateway:3000
-ENV MM_API_URL=$MM_API_URL NEXT_TELEMETRY_DISABLED=1
+# Mã xác minh Google Search Console, ghi vào thẻ meta của trang tĩnh lúc build (để trống thì không có thẻ).
+ARG GOOGLE_SITE_VERIFICATION=
+ENV MM_API_URL=$MM_API_URL GOOGLE_SITE_VERIFICATION=$GOOGLE_SITE_VERIFICATION NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:22-alpine

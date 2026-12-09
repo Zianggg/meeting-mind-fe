@@ -23,3 +23,28 @@ describe("SITE_URL (site.ts)", () => {
     expect(site.PUBLIC_PATHS.some((p) => (site.PRIVATE_PATHS as readonly string[]).includes(p))).toBe(false)
   })
 })
+
+describe("GOOGLE_SITE_VERIFICATION (site.ts)", () => {
+  const original = process.env.GOOGLE_SITE_VERIFICATION
+  afterEach(() => {
+    if (original === undefined) delete process.env.GOOGLE_SITE_VERIFICATION
+    else process.env.GOOGLE_SITE_VERIFICATION = original
+  })
+
+  const load = async () => {
+    jest.resetModules()
+    return import("@/lib/site")
+  }
+
+  it("có mã thì bỏ khoảng trắng hai đầu", async () => {
+    process.env.GOOGLE_SITE_VERIFICATION = "  abc123  "
+    expect((await load()).GOOGLE_SITE_VERIFICATION).toBe("abc123")
+  })
+
+  it("không cấu hình hoặc để trống thì không có mã (không sinh thẻ meta)", async () => {
+    delete process.env.GOOGLE_SITE_VERIFICATION
+    expect((await load()).GOOGLE_SITE_VERIFICATION).toBeUndefined()
+    process.env.GOOGLE_SITE_VERIFICATION = "   "
+    expect((await load()).GOOGLE_SITE_VERIFICATION).toBeUndefined()
+  })
+})

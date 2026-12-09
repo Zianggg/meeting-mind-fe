@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
   return (
     <div className="flex min-h-svh flex-col auth-backdrop">
       <header className="px-7 pt-5.5">
-        <Link href="/login" className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+        <Link href="/" className="inline-flex rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
           <Logo />
         </Link>
       </header>

@@ -7,7 +7,7 @@ const description =
   "Đăng nhập MeetingMind: ghi âm và phiên âm cuộc họp tiếng Việt, tự tạo biên bản, trích xuất đầu việc có nguồn kiểm chứng và hỏi đáp trên dữ liệu cuộc họp."
 
 /**
- * /login là trang vào công khai ("/" chuyển hướng về đây) nên mang metadata SEO
+ * /login là trang công khai (cùng trang giới thiệu "/") nên mang metadata SEO
  * đầy đủ: canonical không kèm `?invite=`, Open Graph riêng (ảnh ở opengraph-image.tsx).
  */
 export const metadata: Metadata = {
