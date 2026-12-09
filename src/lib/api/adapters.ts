@@ -102,6 +102,8 @@ export type ApiMeeting = {
   phase: MeetingPhase
   minutesStatus?: MinutesStatus
   latestJob?: { type: string; status: string; error?: string | null }
+  /** Người tham dự đã lưu của cuộc họp. */
+  participants?: ApiParticipant[]
 }
 
 export type ApiSegment = {
@@ -280,7 +282,9 @@ export function toMeeting(m: ApiMeeting): Meeting {
     sourceType: sourceTypes[m.sourceType] ?? "meeting_link",
     visibility: m.accessScope === "restricted" ? "participants" : "project",
     phase: m.phase,
-    participants: [{ userId: toUiUser(m.createdById)!, role: "host" }],
+    participants: m.participants?.some((p) => p.userId)
+      ? toParticipants(m.participants)
+      : [{ userId: toUiUser(m.createdById)!, role: "host" }],
     createdById: toUiUser(m.createdById)!,
     approverId: toUiUser(m.approverId ?? undefined) ?? undefined,
     canApprove: m.canApprove,
