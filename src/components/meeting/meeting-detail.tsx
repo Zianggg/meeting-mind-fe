@@ -89,6 +89,11 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
     )
   }
 
+  // Họp online qua Bot Google Meet không có màn ghi âm để ghi chú trong lúc họp nên bỏ tab Ghi chú
+  // (kể cả khi mở thẳng "?tab=notes").
+  const showNotes = meeting.sourceType !== "meeting_link"
+  const activeTab: MeetingTab = tab === "notes" && !showNotes ? (upcoming ? "overview" : "transcript") : tab
+
   const meetingReviews = reviews.filter((r) => r.meetingId === id)
   const taskCount = meetingReviews.length
     ? meetingReviews.filter((r) => r.status === "pending").length || meetingReviews.length
@@ -100,13 +105,15 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
       <PrintableMinutes meeting={meeting} />
       <div data-print="hide">
         <MeetingHeader meeting={meeting} />
-        <Tabs value={tab} onValueChange={(v) => setTab(v as MeetingTab)} className="gap-4.5">
+        <Tabs value={activeTab} onValueChange={(v) => setTab(v as MeetingTab)} className="gap-4.5">
           <TabsList>
             <TabsTrigger value="overview">Thông tin</TabsTrigger>
             <TabsTrigger value="transcript">Transcript</TabsTrigger>
-            <TabsTrigger value="notes">
-              Ghi chú <span className={`${tabCount} bg-primary-soft text-primary-text`}>{notes.length}</span>
-            </TabsTrigger>
+            {showNotes && (
+              <TabsTrigger value="notes">
+                Ghi chú <span className={`${tabCount} bg-primary-soft text-primary-text`}>{notes.length}</span>
+              </TabsTrigger>
+            )}
             <TabsTrigger value="minutes">
               Biên bản{" "}
               <span className={`${tabCount} bg-primary-soft text-primary-text`}>
@@ -124,9 +131,11 @@ export function MeetingDetail({ id, initialTab }: { id: string; initialTab?: Mee
           <TabsContent value="transcript">
             <TranscriptTab meeting={meeting} />
           </TabsContent>
-          <TabsContent value="notes">
-            <NotesTab meeting={meeting} />
-          </TabsContent>
+          {showNotes && (
+            <TabsContent value="notes">
+              <NotesTab meeting={meeting} />
+            </TabsContent>
+          )}
           <TabsContent value="minutes">
             <MinutesTab meeting={meeting} />
           </TabsContent>
