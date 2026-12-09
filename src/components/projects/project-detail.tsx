@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation"
 import { CalendarDays, CircleCheck, Clock, Users } from "lucide-react"
 import { toast } from "sonner"
 
+import { ProgressRing } from "@/components/charts/charts"
+import { DeadlinePanel, MeetingsTrendPanel, TaskStatusPanel, WorkloadPanel } from "@/components/charts/widgets"
 import { ProjectMembers } from "@/components/projects/project-members"
 import { ProjectSquare, projectStats } from "@/components/projects/projects-list"
 import { useUi } from "@/components/providers/ui-store"
@@ -83,14 +85,38 @@ export function ProjectDetail({ id }: { id: string }) {
         <KpiCard label="Thành viên" value={project.members.length} icon={Users} tone="ai" />
       </div>
 
-      <Tabs defaultValue="meetings" className="gap-4.5">
+      <Tabs defaultValue="overview" className="gap-4.5">
         <TabsList>
+          <TabsTrigger value="overview">Tổng quan</TabsTrigger>
           <TabsTrigger value="meetings">Cuộc họp</TabsTrigger>
           <TabsTrigger value="tasks">Công việc</TabsTrigger>
           <TabsTrigger value="backlog">Task tồn</TabsTrigger>
           <TabsTrigger value="members">Thành viên</TabsTrigger>
           {manage && <TabsTrigger value="settings">Cấu hình</TabsTrigger>}
         </TabsList>
+
+        <TabsContent value="overview" className="flex flex-col gap-4.5">
+          <div className="grid gap-4.5 md:grid-cols-2 xl:grid-cols-3">
+            <Panel>
+              <PanelHeader title="Tiến độ dự án" />
+              <PanelBody className="flex flex-wrap items-center gap-5">
+                <ProgressRing pct={s.pct} label="hoàn thành" />
+                <dl className="grid min-w-36 flex-1 gap-2 text-[13px]">
+                  <ProgressFact label="Task đã xong" value={`${ptasks.length - s.open}/${ptasks.length}`} />
+                  <ProgressFact label="Đang bị chặn" value={s.blocked} />
+                  <ProgressFact label="Quá hạn" value={s.overdue} />
+                  <ProgressFact label="Họp gần nhất" value={s.lastActivity ? shortDate(s.lastActivity) : "—"} />
+                </dl>
+              </PanelBody>
+            </Panel>
+            <TaskStatusPanel tasks={ptasks} title="Task theo trạng thái" />
+            <WorkloadPanel tasks={ptasks} title="Việc theo thành viên" className="md:col-span-2 xl:col-span-1" />
+          </div>
+          <div className="grid gap-4.5 md:grid-cols-2">
+            <MeetingsTrendPanel meetings={pmeetings} />
+            <DeadlinePanel tasks={ptasks} />
+          </div>
+        </TabsContent>
 
         <TabsContent value="meetings">
           <Panel>
@@ -248,6 +274,15 @@ export function ProjectDetail({ id }: { id: string }) {
         )}
       </Tabs>
     </>
+  )
+}
+
+function ProgressFact({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-dashed pb-1.5 last:border-0 last:pb-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
+    </div>
   )
 }
 

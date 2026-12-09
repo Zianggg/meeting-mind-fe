@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react"
 import { cn } from "cn"
 
+import { CountUp } from "@/components/charts/charts"
 import { Panel } from "@/components/shared/panel"
 
 export type Tone = "primary" | "ai" | "ok" | "warn" | "bad"
@@ -31,7 +32,9 @@ export function KpiCard({
       </span>
       <span>
         <span className="block text-[12.5px] font-medium text-muted-foreground">{label}</span>
-        <span className="block text-2xl leading-tight font-bold tracking-tight tabular-nums">{value}</span>
+        <span className="block text-2xl leading-tight font-bold tracking-tight tabular-nums">
+          {typeof value === "number" ? <CountUp value={value} /> : value}
+        </span>
       </span>
     </Panel>
   )

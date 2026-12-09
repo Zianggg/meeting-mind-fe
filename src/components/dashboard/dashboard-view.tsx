@@ -3,10 +3,18 @@
 import Link from "next/link"
 import { CalendarDays, CircleAlert, CircleCheck, Clock, Folder, Star, Users } from "lucide-react"
 
+import {
+  DeadlinePanel,
+  MeetingsTrendPanel,
+  MinutesPipelinePanel,
+  ProjectMeetingsPanel,
+  SourcePanel,
+  TaskStatusPanel,
+  WorkloadPanel,
+} from "@/components/charts/widgets"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { KpiCard } from "@/components/shared/kpi-card"
-import { PhaseBadge } from "@/components/shared/labels"
-import { ListPanel, Panel, PanelBody, PanelHeader, RowTitle, rowLinkClass } from "@/components/shared/panel"
+import { ListPanel, RowTitle, rowLinkClass } from "@/components/shared/panel"
 import { AvatarStack } from "@/components/shared/person"
 import { MeetingRow, RiskRow, TaskRow } from "@/components/shared/rows"
 import { Badge } from "@/components/ui/badge"
@@ -15,7 +23,6 @@ import { useViews } from "@/hooks/use-views"
 import { TODAY, sourceLabel } from "@/lib/data/meetings"
 import { ME, getPerson } from "@/lib/data/people"
 import { getProject, projects } from "@/lib/data/projects"
-import { taskStatusMeta, taskStatuses } from "@/lib/data/tasks"
 import { workspaceMembers } from "@/lib/data/workspace"
 import { addDays, longDate, nowTime, relativeDay, shortDate, weekday } from "@/lib/format"
 import { roleProfiles } from "@/lib/permissions"
@@ -96,6 +103,8 @@ export function DashboardView() {
 
 const grid4 = "grid gap-4.5 grid-cols-2 xl:grid-cols-4"
 const grid3 = "grid gap-4.5 md:grid-cols-2 xl:grid-cols-3"
+/** Biểu đồ rộng chiếm 2/3 hàng, biểu đồ kèm theo 1/3. */
+const wide = "md:col-span-2"
 
 function PmBlocks() {
   const v = useViews()
@@ -149,12 +158,19 @@ function PmBlocks() {
         </ListPanel>
       </div>
       <div className={grid3}>
+        <MeetingsTrendPanel meetings={v.meetings} href="/meetings" className={wide} />
+        <TaskStatusPanel tasks={v.tasks} />
+      </div>
+      <div className={grid3}>
+        <DeadlinePanel tasks={v.tasks} className={wide} />
+        <WorkloadPanel tasks={v.tasks} />
+      </div>
+      <div className="grid gap-4.5 md:grid-cols-2">
         <ListPanel title="Cuộc họp gần đây" href="/meetings/completed">
           {recent.slice(0, 3).map((m) => (
             <MeetingRow key={m.id} meeting={m} />
           ))}
         </ListPanel>
-        <TaskStatusPanel />
         <ListPanel title="Việc của tôi" href="/work/board">
           {v.myTasks
             .filter((t) => t.status !== "done")
@@ -165,40 +181,6 @@ function PmBlocks() {
         </ListPanel>
       </div>
     </>
-  )
-}
-
-function TaskStatusPanel() {
-  const { tasks } = useViews()
-  const total = tasks.length || 1
-  return (
-    <Panel>
-      <PanelHeader title="Task theo trạng thái">
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/work/board">Task board</Link>
-        </Button>
-      </PanelHeader>
-      <PanelBody>
-        <div className="flex h-3 gap-0.5 overflow-hidden rounded-md" role="img" aria-label="Tỷ lệ task theo trạng thái">
-          {taskStatuses.map((s) => (
-            <i
-              key={s}
-              className="block"
-              style={{ width: `${(tasks.filter((t) => t.status === s).length / total) * 100}%`, background: taskStatusMeta[s].color }}
-            />
-          ))}
-        </div>
-        <div className="mt-4 grid grid-cols-2 gap-x-3.5 gap-y-2.5 text-[13px]">
-          {taskStatuses.map((s) => (
-            <span key={s} className="flex items-center gap-2">
-              <i className="size-2.25 rounded-[3px]" style={{ background: taskStatusMeta[s].color }} />
-              {taskStatusMeta[s].label}
-              <b className="ml-auto tabular-nums">{tasks.filter((t) => t.status === s).length}</b>
-            </span>
-          ))}
-        </div>
-      </PanelBody>
-    </Panel>
   )
 }
 
@@ -219,6 +201,10 @@ function MemberBlocks() {
         />
         <KpiCard label="Quá hạn" value={mine.filter(isOverdue).length} icon={Clock} tone="bad" />
         <KpiCard label="Cuộc họp sắp tới" value={myMeetings.length} icon={CalendarDays} tone="ai" />
+      </div>
+      <div className={grid3}>
+        <DeadlinePanel tasks={v.myTasks} className={wide} />
+        <TaskStatusPanel tasks={v.myTasks} title="Việc của tôi theo trạng thái" />
       </div>
       <div className={grid3}>
         <ListPanel title="Việc của tôi" href="/work/board">
@@ -247,12 +233,6 @@ function MemberBlocks() {
 function AdminBlocks() {
   const v = useViews()
   const monthStart = `${TODAY.slice(0, 7)}-01`
-  const byProject = projects
-    .map((p) => [p, v.meetings.filter((m) => m.projectId === p.id && m.date >= monthStart).length] as const)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 4)
-  const max = Math.max(1, ...byProject.map(([, n]) => n))
-  const inPipeline = v.meetings.filter((m) => m.phase === "failed" || m.phase === "processing")
 
   return (
     <>
@@ -263,34 +243,13 @@ function AdminBlocks() {
         <KpiCard label="Bản ghi lỗi" value={v.meetings.filter((m) => m.phase === "failed").length} icon={CircleAlert} tone="bad" />
       </div>
       <div className={grid3}>
-        <Panel>
-          <PanelHeader title="Cuộc họp tháng này theo dự án">
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/projects">Xem tất cả</Link>
-            </Button>
-          </PanelHeader>
-          <PanelBody className="flex flex-col gap-3">
-            {byProject.map(([p, n]) => (
-              <div key={p.id} className="grid grid-cols-[110px_1fr_34px] items-center gap-2.5 text-[13px]">
-                <span className="truncate">{p.name}</span>
-                <span className="h-2.5 overflow-hidden rounded-[5px] bg-muted">
-                  <i className="block h-full rounded-[5px]" style={{ width: `${(n / max) * 100}%`, background: p.color }} />
-                </span>
-                <span className="text-right font-semibold tabular-nums">{n}</span>
-              </div>
-            ))}
-            {byProject.length === 0 && <p className="text-muted-foreground">Chưa có dự án</p>}
-          </PanelBody>
-        </Panel>
-        <TaskStatusPanel />
-        <ListPanel title="Bản ghi đang xử lý / lỗi" href="/meetings/processing" count={inPipeline.length}>
-          {inPipeline.slice(0, 3).map((m) => (
-            <Link key={m.id} href={`/meetings/${m.id}`} className={rowLinkClass}>
-              <RowTitle>{m.title}</RowTitle>
-              <PhaseBadge phase={m.phase} meeting={m} />
-            </Link>
-          ))}
-        </ListPanel>
+        <MeetingsTrendPanel meetings={v.meetings} href="/meetings" className={wide} />
+        <TaskStatusPanel tasks={v.tasks} />
+      </div>
+      <div className={grid3}>
+        <ProjectMeetingsPanel meetings={v.meetings} since={monthStart} />
+        <SourcePanel meetings={v.meetings} />
+        <MinutesPipelinePanel meetings={v.meetings} />
       </div>
     </>
   )
