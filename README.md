@@ -1,33 +1,48 @@
-# MeetingMind — Frontend (mockup)
+# MeetingMind — Frontend
 
-Giao diện web của MeetingMind dựng bằng **Next.js 16 (App Router) + shadcn/ui (Radix) + Tailwind CSS v4**.
-Hiện là bản **mockup**: dữ liệu là dữ liệu mẫu trong `src/lib/data/`, chưa gọi API. Mọi thao tác (duyệt task,
-kéo thả board, ghi âm, gắn người nói…) chạy trên state phía client và mất khi tải lại trang.
+Giao diện web của MeetingMind: **Next.js 16 (App Router) + React 19 + TypeScript strict + Tailwind CSS 4 + shadcn/ui**,
+state toàn cục bằng **Zustand**, kiểm thử bằng **Jest + React Testing Library**. Dữ liệu lấy từ backend NestJS
+(repo [Dinhh-Chan/meetingmind](https://github.com/Dinhh-Chan/meetingmind)) qua API gateway.
+Bản đang chạy: https://meetingmind.ript.vn
 
-Bám theo:
+## Cài đặt & chạy
 
-- `MeetingMind Mockup final.html` — bố cục, màu, luồng thao tác.
-- `PROJECT_OVERVIEW.md` — phạm vi chức năng và **ma trận phân quyền §13**.
-- `DATABASE_DESIGN.md` — tên trạng thái và vai trò (`todo/in_progress/blocked/done`, `scheduled`, `draft/pending_approval/approved`, `OWNER/ADMIN/MEMBER/VIEWER`, `PM/MEMBER/VIEWER`…).
-- `ARCHITECTURE.md` — phân kỳ MVP / Tiếp theo / Nâng cao.
-
-## Chạy dự án
+Cần Node.js 22 và backend đang chạy (`docker compose up -d --build` ở repo backend, xem README bên đó).
 
 ```bash
 npm install
-npm run dev      # http://localhost:3001 → /login (3000 là api-gateway)
-npm run build
-npm run lint
+cp .env.example .env.local   # sửa MM_API_URL nếu gateway không ở http://localhost:3000
+npm run dev                  # http://localhost:3001 → /login
 ```
+
+| Lệnh | Việc |
+| --- | --- |
+| `npm run build` · `npm start` | Build production rồi chạy |
+| `npm run lint` | ESLint |
+| `npm test` | Jest + React Testing Library (137 ca) |
+| `npm run test:coverage` | Kèm độ phủ `src/lib`, ngưỡng tối thiểu 50% (`jest.config.mjs`) |
+
+Biến môi trường: xem [`.env.example`](.env.example) — `MM_API_URL`, `NEXT_PUBLIC_SITE_URL`, `ANTHROPIC_API_KEY`,
+`ASSISTANT_MODEL`.
+
+## Tài khoản demo
+
+Chạy script seed ở repo backend (`docker compose exec -e SEED_DEMO=1 core-service npm run seed:demo`) để có workspace
+**MeetingMind Demo** với 5 tài khoản, mật khẩu chung `Demo@2026`:
+
+| Vai trò | Email |
+| --- | --- |
+| Quản trị viên workspace (Owner) | `admin@demo.meetingmind.vn` |
+| PM dự án | `pm@demo.meetingmind.vn` |
+| Thành viên | `member@demo.meetingmind.vn`, `member2@demo.meetingmind.vn` |
+| Người xem / khách hàng | `viewer@demo.meetingmind.vn` |
 
 ## Nối backend
 
-FE gọi `/api/...`, Next chuyển tiếp tới core-service (`next.config.ts`, mặc định `http://localhost:3010`,
-đổi bằng biến `MM_API_URL`). Cần chạy `docker compose up` ở thư mục gốc `meetingmind/` trước.
-
-Có phiên đăng nhập (`localStorage` `mm_session`) thì dùng dữ liệu thật, không có thì chạy bản demo như cũ
-(nút **Xem demo** ở màn đăng nhập). Toàn bộ lời gọi API nằm ở `src/lib/api/live.ts`, chuyển đổi dữ liệu ở
-`src/lib/api/adapters.ts`; người đang đăng nhập mang id `ME` để các phép so quyền trong giao diện giữ nguyên.
+FE gọi `/api/...`; Next chuyển tiếp tới API gateway (`next.config.ts`, mặc định `http://localhost:3000`, đổi bằng
+`MM_API_URL`). Gateway kiểm JWT, giới hạn tần suất rồi chuyển tới core-service. Phiên đăng nhập lưu ở `localStorage`
+(`mm_session`), gặp 401 thì tự gọi `/auth/refresh`. Lời gọi API nằm ở `src/lib/api/client.ts` và `src/lib/api/live.ts`,
+chuyển DTO sang kiểu giao diện ở `src/lib/api/adapters.ts` (có type guard kiểm dữ liệu ở biên API).
 
 | Màn hình / thao tác | API |
 | --- | --- |
@@ -40,22 +55,15 @@ Có phiên đăng nhập (`localStorage` `mm_session`) thì dùng dữ liệu th
 | Duyệt / loại / sửa đề xuất AI (duyệt sinh task) | `POST /workflow/review-items/:id/{approve,reject}`, `PUT /workflow/review-items/:id` |
 | Task: đổi trạng thái, giao người, hạn, bình luận | `PUT /workflow/tasks/:id`, `/workflow/tasks/:id/comments` |
 | Gắn tên người nói · ghi chú "Dùng cho biên bản" | `POST /workflow/meetings/:id/speakers`, `POST /workflow/notes/:id/toggle-minutes` |
-| Dự án mới · thêm thành viên (tài khoản đã có) | `POST /project`, `POST /workflow/members/invite` |
+| Dự án mới · thêm thành viên | `POST /project`, `POST /workflow/members/invite` |
+| Mời Bot vào Google Meet | `POST /workflow/meetings/:id/bot` |
+| Hỏi đáp tri thức | `POST /workflow/knowledge/ask` |
 
-**Còn dữ liệu mẫu** (backend chưa có API): tri thức/hỏi đáp AI, mẫu giọng, mẫu biên bản, tích hợp Jira,
-lưu trữ, nhật ký workspace, tài liệu đính kèm cuộc họp, ghi âm trực tiếp trên web, mời bot vào họp,
-sửa hồ sơ, mời khách theo cuộc họp, trạng thái đề xuất "cần làm rõ"/"gộp".
+## Phân quyền trên giao diện
 
-## Vai trò demo
-
-Người dùng luôn là **My**; mỗi vai trò quy ra quyền workspace + quyền trong từng dự án (`src/lib/permissions.ts`):
-
-| Vai trò demo | Quyền workspace | Quyền trong dự án | Thấy gì |
-| --- | --- | --- | --- |
-| Admin workspace | ADMIN | quản lý mọi dự án | Tất cả + trang cấu hình (thành viên, mẫu giọng, tích hợp, lưu trữ, nhật ký) |
-| Project Manager | MEMBER | PM ở Mobile App, Cổng thanh toán, Web bán hàng; MEMBER ở Web Admin | Duyệt biên bản/đề xuất ở dự án mình là PM; không thấy Data Platform |
-| Thành viên | MEMBER | MEMBER ở các dự án được thêm | Việc của mình, cập nhật trạng thái task được giao; không duyệt |
-| Khách mời | — | — | Chỉ "Cuộc họp được mời" và tài liệu được chia sẻ riêng |
+Quyền = vai trò workspace (Owner/Admin/Member/Viewer) × vai trò trong từng dự án (PM/Member/Viewer) × quan hệ với bản
+ghi (người tạo, người duyệt, người được giao) — `src/lib/permissions.ts`. Giao diện chỉ là lớp hiển thị; backend kiểm
+lại bằng Guard và PermissionService.
 
 Một số quy tắc từ tài liệu đã thể hiện trên giao diện:
 
