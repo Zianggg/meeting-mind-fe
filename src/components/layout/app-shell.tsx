@@ -21,7 +21,7 @@ export function AppShell({ initialRole, children }: { initialRole: UiRole; child
           <SidebarProvider style={{ "--sidebar-width": "15.75rem" } as React.CSSProperties}>
             <AppSidebar />
             <SidebarInset className="min-w-0 bg-background">
-              <div className="mx-auto w-full max-w-360 flex-1 px-4 pt-5.5 pb-14 sm:px-7">
+              <div className="mx-auto w-full max-w-360 flex-1 px-4 pt-5.5 pb-24 sm:px-7 sm:pb-32">
                 <div data-print="hide">
                   <AppTopbar />
                 </div>

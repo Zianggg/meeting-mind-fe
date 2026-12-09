@@ -173,7 +173,7 @@ export function AnswerClarificationDialog({ clarificationId, onClose }: { clarif
       }
     >
       <ClarificationTask c={c} aside={<Badge variant="warn">Cần làm rõ</Badge>} />
-      <dl className="grid grid-cols-[150px_1fr] gap-x-3 gap-y-1.75 rounded-xl border px-3.5 py-3 text-[13px]">
+      <dl className="grid grid-cols-1 gap-x-3 sm:grid-cols-[150px_1fr] gap-y-1.75 rounded-xl border px-3.5 py-3 text-[13px]">
         <dt className="text-muted-foreground">Người đề xuất</dt>
         <dd className="font-medium">{getPerson(c.task.proposerId).name}</dd>
         <dt className="text-muted-foreground">Người thực hiện</dt>

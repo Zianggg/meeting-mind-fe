@@ -187,7 +187,7 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
                   onClick={() => open(m)}
                   onKeyDown={(e) => e.key === "Enter" && open(m)}
                 >
-                  <TableCell className="font-semibold">{m.title}</TableCell>
+                  <TableCell className="min-w-50 font-semibold whitespace-normal">{m.title}</TableCell>
                   <TableCell>
                     <DateCell meeting={m} />
                   </TableCell>
@@ -274,7 +274,7 @@ function ProcessingTable({ rows, onOpen }: { rows: Meeting[]; onOpen: (m: Meetin
       <TableBody>
         {rows.map((m) => (
           <TableRow key={m.id} className="cursor-pointer" onClick={() => onOpen(m)}>
-            <TableCell className="font-semibold">{m.title}</TableCell>
+            <TableCell className="min-w-50 font-semibold whitespace-normal">{m.title}</TableCell>
             <TableCell>
               <DateCell meeting={m} />
             </TableCell>

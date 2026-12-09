@@ -71,12 +71,6 @@ export function RegisterForm({ invite, email }: { invite?: string; email?: strin
           .finally(() => setPending(false))
       }}
     >
-      {googleClientId && (
-        <>
-          <GoogleButton clientId={googleClientId} onCredential={google} />
-          <OrDivider />
-        </>
-      )}
       {[
         { name: "name", label: "Họ tên", icon: UserRound, type: "text", auto: "name" },
         { name: "email", label: "Email công việc", icon: Mail, type: "email", auto: "email" },
@@ -105,6 +99,12 @@ export function RegisterForm({ invite, email }: { invite?: string; email?: strin
       <Button type="submit" size="xl" disabled={pending}>
         {pending ? "Đang tạo…" : "Tạo tài khoản →"}
       </Button>
+      {googleClientId && (
+        <>
+          <OrDivider />
+          <GoogleButton clientId={googleClientId} onCredential={google} />
+        </>
+      )}
     </AuthCard>
   )
 }

@@ -63,7 +63,7 @@ export function ProjectDetail({ id }: { id: string }) {
     <>
       <div className="mb-4.5 flex flex-wrap items-center gap-3.5">
         <ProjectSquare project={project} size="lg" />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-48">
           <h1 className="text-2xl font-bold tracking-tight">{project.name}</h1>
           <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
             <span className="font-mono">{project.key}</span>

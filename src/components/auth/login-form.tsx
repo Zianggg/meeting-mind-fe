@@ -89,12 +89,6 @@ export function LoginForm({ invite }: { invite?: string }) {
         signIn()
       }}
     >
-      {googleClientId && (
-        <>
-          <GoogleButton clientId={googleClientId} onCredential={google} />
-          <OrDivider />
-        </>
-      )}
       <label className="flex flex-col gap-1.5 text-[12.5px] font-semibold text-muted-foreground">
         Tên đăng nhập hoặc Email
         <span className={cn(iconFieldClass, error?.fields && invalidFieldClass)}>
@@ -149,7 +143,12 @@ export function LoginForm({ invite }: { invite?: string }) {
       <Button type="submit" size="xl" disabled={pending}>
         {pending ? "Đang đăng nhập…" : "Đăng nhập →"}
       </Button>
-
+      {googleClientId && (
+        <>
+          <OrDivider />
+          <GoogleButton clientId={googleClientId} onCredential={google} />
+        </>
+      )}
     </AuthCard>
   )
 }

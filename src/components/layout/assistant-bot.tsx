@@ -114,7 +114,7 @@ export function AssistantBot() {
           id="assistant-panel"
           data-print="hide"
           aria-label="Trợ lý hướng dẫn MeetingMind"
-          className="fixed right-5 bottom-30 z-40 flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xl"
+          className="fixed right-3 bottom-22 z-40 sm:right-5 sm:bottom-30 flex h-[min(34rem,calc(100dvh-9rem))] w-[min(24rem,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xl"
         >
           <header className="flex items-center gap-2 border-b px-4 py-3">
             <div className="min-w-0 flex-1">

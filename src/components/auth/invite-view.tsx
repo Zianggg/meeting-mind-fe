@@ -108,12 +108,6 @@ export function InviteView({ token }: { token: string }) {
                   rồi tiếp tục.
                 </p>
               )}
-              {googleClientId && (
-                <>
-                  <GoogleButton clientId={googleClientId} onCredential={(credential) => finish(() => live.signInWithGoogle(credential, token))} />
-                  <OrDivider />
-                </>
-              )}
               <div className="grid gap-2 sm:grid-cols-2">
                 <Button asChild variant="outline" size="lg">
                   <Link href={`/login${query}`}>Đăng nhập</Link>
@@ -122,6 +116,12 @@ export function InviteView({ token }: { token: string }) {
                   <Link href={`/register${query}`}>Tạo tài khoản</Link>
                 </Button>
               </div>
+              {googleClientId && (
+                <>
+                  <OrDivider />
+                  <GoogleButton clientId={googleClientId} onCredential={(credential) => finish(() => live.signInWithGoogle(credential, token))} />
+                </>
+              )}
             </>
           )}
         </>

@@ -167,12 +167,12 @@ export function AudioBar({ player }: { player: RecordAudio }) {
             if (e.key === "ArrowRight") void seek(Math.min(duration, time + 5))
             if (e.key === "ArrowLeft") void seek(Math.max(0, time - 5))
           }}
-          className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-[2px]"
+          className="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-px overflow-hidden sm:gap-[2px]"
         >
           {bars.map((h, i) => (
             <span
               key={i}
-              className={cn("min-w-[2px] flex-1 rounded-full", i / bars.length < progress ? "bg-primary" : "bg-primary-pastel")}
+              className={cn("min-w-0 flex-1 rounded-full", i / bars.length < progress ? "bg-primary" : "bg-primary-pastel")}
               style={{ height: `${Math.max(12, h * 100)}%` }}
             />
           ))}

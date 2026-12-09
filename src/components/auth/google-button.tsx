@@ -64,7 +64,7 @@ export function GoogleButton({ clientId, onCredential }: { clientId: string; onC
   )
 }
 
-/** Gạch ngang "hoặc" giữa đăng nhập Google và form mật khẩu. */
+/** Gạch ngang "hoặc" giữa form mật khẩu và nút đăng nhập Google bên dưới. */
 export function OrDivider() {
   return (
     <div className="flex items-center gap-3 text-xs font-semibold text-faint">

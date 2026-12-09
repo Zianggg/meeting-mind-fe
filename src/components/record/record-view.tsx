@@ -187,7 +187,7 @@ export function RecordView() {
 
   return (
     <>
-      <Panel className="sticky top-2.5 z-15 mb-4 flex flex-wrap items-center gap-4 overflow-visible px-4 py-3">
+      <Panel className="z-15 mb-4 flex flex-wrap items-center gap-4 overflow-visible px-4 py-3 sm:sticky sm:top-2.5">
         <button
           type="button"
           onClick={() => (phase === "ready" ? void rec.start() : phase === "paused" ? rec.togglePause() : undefined)}
@@ -228,7 +228,7 @@ export function RecordView() {
           </div>
           {phase === "failed" && rec.error && <p className="mt-1 text-xs text-bad">{rec.error}</p>}
         </div>
-        <div className="font-mono text-3xl font-medium tracking-tight tabular-nums" role="timer" aria-live="off">
+        <div className="font-mono text-2xl font-medium tracking-tight tabular-nums sm:text-3xl" role="timer" aria-live="off">
           {hhmmss(rec.seconds)}
         </div>
         <div className="hidden text-primary xl:block">

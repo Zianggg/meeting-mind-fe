@@ -204,7 +204,7 @@ export function MascotBot({
       aria-label={open ? "Đóng trợ lý hướng dẫn" : "Mở trợ lý hướng dẫn MeetingMind"}
       title={open ? "Đóng trợ lý" : "Hỏi trợ lý cách dùng MeetingMind"}
       className={cn(
-        "mascot fixed right-5 bottom-5 z-40 grid size-24 place-items-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        "mascot fixed right-3 bottom-3 z-40 grid size-16 place-items-center sm:right-5 sm:bottom-5 sm:size-24 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         "transition-transform duration-300 hover:scale-105"
       )}
     >

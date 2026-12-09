@@ -56,3 +56,9 @@ export function hhmmss(totalSeconds: number) {
 export function nowTime() {
   return new Date().toTimeString().slice(0, 5)
 }
+
+/** Date → giá trị input datetime-local "YYYY-MM-DDTHH:mm" theo giờ máy. */
+export function toLocalInput(d: Date) {
+  const p = (n: number) => String(n).padStart(2, "0")
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}

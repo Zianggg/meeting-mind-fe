@@ -19,9 +19,15 @@ import { ME, getPerson } from "@/lib/data/people"
 import { workspaceMembers } from "@/lib/data/workspace"
 import { getProject, projects } from "@/lib/data/projects"
 import type { SourceType } from "@/lib/data/types"
-import { addMinutes, nowTime, shortDate } from "@/lib/format"
+import { addMinutes, nowTime, shortDate, toLocalInput } from "@/lib/format"
 
 type Close = () => void
+
+/**
+ * Cuộc họp Trực tiếp / Online không được đặt vào giờ đã qua. Cho lùi 5 phút vì ô
+ * thời gian mặc định là lúc mở hộp thoại: điền form vài phút thì giờ đó đã thành quá khứ.
+ */
+const PAST_GRACE_MS = 5 * 60_000
 
 /** Dự án người dùng được tạo cuộc họp: không phải Viewer, project chưa lưu trữ. */
 /**
@@ -68,6 +74,10 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
   // Mặc định hôm nay, giờ hiện tại; người tạo đổi lại nếu là lịch họp sau.
   const [when, setWhen] = useState(() => `${TODAY}T${nowTime()}`)
   const [mode, setMode] = useState<SourceType>("in_person")
+  // Nhập bản ghi là buổi họp đã diễn ra nên được chọn giờ đã qua.
+  const blockPast = mode !== "upload"
+  const [openedAt] = useState(() => Date.now())
+  const minWhen = blockPast ? toLocalInput(new Date(openedAt - PAST_GRACE_MS)) : undefined
   const [link, setLink] = useState("")
   const invitable = useInvitable(projectId)
   const [picked, setPicked] = useState<string[]>([ME])
@@ -83,6 +93,9 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
 
   const submit = () => {
     if (!title.trim()) return toast.error("Nhập tiêu đề cuộc họp")
+    // Ô datetime-local vẫn gõ tay được giờ cũ dù có min, nên kiểm tra lại khi gửi.
+    if (blockPast && Date.parse(when) < Date.now() - PAST_GRACE_MS)
+      return toast.error("Thời gian họp đã qua", { description: "Chọn lại giờ họp từ bây giờ trở đi." })
     if (mode === "meeting_link" && !link.trim()) return toast.error("Dán link Google Meet để bot vào họp")
     setPending(true)
     live
@@ -137,7 +150,7 @@ export function NewMeetingDialog({ onClose }: { onClose: Close }) {
           </NativeSelect>
         </FormField>
         <FormField label="Thời gian">
-          <Input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+          <Input type="datetime-local" min={minWhen} value={when} onChange={(e) => setWhen(e.target.value)} />
         </FormField>
       </FieldRow>
       <FormField label="Hình thức">

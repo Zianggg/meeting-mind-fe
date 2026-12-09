@@ -199,7 +199,7 @@ function MeetingHeader({ meeting }: { meeting: Meeting }) {
   return (
     <div className="mb-4.5 flex flex-wrap items-center gap-3.5">
       <DateTile date={meeting.date} size="lg" />
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-48">
         <h1 className="text-2xl font-bold tracking-tight">{meeting.title}</h1>
         <div className="mt-1 flex flex-wrap items-center gap-2.5 text-[13px] text-muted-foreground">
           <ProjectTag projectId={meeting.projectId} />

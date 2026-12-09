@@ -20,7 +20,7 @@ export function RecordingBar() {
   const { phase, session } = rec
 
   return (
-    <div data-print="hide" className="fixed inset-x-0 bottom-4 z-40 flex justify-center px-4" role="status" aria-live="polite">
+    <div data-print="hide" className="fixed inset-x-0 bottom-22 z-40 flex justify-center px-4 sm:right-30 sm:bottom-4" role="status" aria-live="polite">
       <div className="flex max-w-full flex-wrap items-center gap-3 rounded-2xl border bg-card px-4 py-2.5 shadow-float">
         <span
           className={cn(
@@ -41,7 +41,7 @@ export function RecordingBar() {
           </span>{" "}
           · {session.title}
         </span>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {(phase === "recording" || phase === "paused") && (
             <>
               <Button variant="outline" size="sm" onClick={rec.togglePause}>

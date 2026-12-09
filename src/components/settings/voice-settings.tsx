@@ -237,7 +237,7 @@ export function VoiceSettings() {
                     <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted text-[12px] font-bold">
                       {sample && !recording ? <Check className="size-4 text-ok" /> : i + 1}
                     </span>
-                    <p className="min-w-60 flex-1 text-[14.5px] leading-relaxed">“{sentence}”</p>
+                    <p className="min-w-0 flex-1 basis-48 text-[14.5px] leading-relaxed">“{sentence}”</p>
                     {recording ? (
                       <div className="flex items-center gap-3">
                         <span className="text-bad">

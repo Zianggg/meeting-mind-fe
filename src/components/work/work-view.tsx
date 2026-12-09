@@ -289,8 +289,10 @@ function Backlog({ filter }: { filter: (t: ActionItem) => boolean }) {
             }
           >
             {next && access.canManageProject(p.id) && (
-              <Button size="sm" onClick={() => toast.success(`Đã đưa ${list.length} task vào agenda ${next.title} ${shortDate(next.date)}`)}>
-                Chuyển vào {next.title} {shortDate(next.date)}
+              <Button size="sm" className="max-w-full" onClick={() => toast.success(`Đã đưa ${list.length} task vào agenda ${next.title} ${shortDate(next.date)}`)}>
+                <span className="truncate">
+                  Chuyển vào {next.title} {shortDate(next.date)}
+                </span>
               </Button>
             )}
           </PanelHeader>
@@ -372,7 +374,7 @@ function Alerts({ selected }: { selected: string[] }) {
                 <CountChip>{list.length}</CountChip>
                 <span className="ml-auto rounded-lg bg-muted px-2.5 py-1 text-xs text-muted-foreground">Quy tắc: {rule.rule}</span>
               </div>
-              <div className="hidden grid-cols-[minmax(0,1fr)_170px_120px_150px_170px] gap-3.5 border-b bg-muted px-4.5 py-2.25 text-xs font-semibold text-muted-foreground md:grid">
+              <div className="hidden grid-cols-[minmax(0,1fr)_170px_120px_150px_170px] gap-3.5 border-b bg-muted px-4.5 py-2.25 text-xs font-semibold text-muted-foreground xl:grid">
                 <span>Task</span>
                 <span>Dự án</span>
                 <span>Phụ trách</span>
@@ -385,11 +387,15 @@ function Alerts({ selected }: { selected: string[] }) {
                   return (
                     <div
                       key={r.key}
-                      className="grid items-center gap-2 px-4.5 py-3 hover:bg-muted md:grid-cols-[minmax(0,1fr)_170px_120px_150px_170px] md:gap-3.5"
+                      className="grid items-center gap-2 px-4.5 py-3 hover:bg-muted xl:grid-cols-[minmax(0,1fr)_170px_120px_150px_170px] xl:gap-3.5"
                     >
                       <div className="flex min-w-0 flex-col items-start gap-1.5 font-semibold">
                         {r.title}
-                        {r.reason && <Badge variant={rule.tone === "info" ? "info" : "bad"}>{r.reason}</Badge>}
+                        {r.reason && (
+                          <Badge variant={rule.tone === "info" ? "info" : "bad"} className="h-auto max-w-full shrink whitespace-normal text-left">
+                            {r.reason}
+                          </Badge>
+                        )}
                       </div>
                       <div>
                         {/* Cảnh báo về một task: dự án của task (task cá nhân ghi "Cá nhân"); dồn deadline thì gộp nhiều dự án. */}
