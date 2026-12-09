@@ -17,8 +17,8 @@ import {
 } from "lucide-react"
 import { cn } from "cn"
 
-import { useUi } from "@/components/providers/ui-store"
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useUiStore } from "@/components/providers/ui-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import * as live from "@/lib/api/live"
@@ -136,8 +136,8 @@ function timeAgo(iso: string) {
 /** Chuông thông báo trên thanh trên cùng: được thêm vào cuộc họp, dự án, được giao việc, kết quả duyệt biên bản. */
 export function NotificationBell() {
   const router = useRouter()
-  const { ready } = useWorkspace()
-  const { openTask } = useUi()
+  const ready = useWorkspaceStore((s) => s.ready)
+  const openTask = useUiStore((s) => s.openTask)
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<AppNotification[]>([])
   const [unread, setUnread] = useState(0)

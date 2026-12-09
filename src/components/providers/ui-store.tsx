@@ -1,7 +1,15 @@
 "use client"
 
-import { createContext, use, useMemo, useState } from "react"
+/**
+ * Trạng thái mở/đóng của hộp thoại và drawer task, dùng Zustand thay cho Context:
+ * - Phần lớn màn hình chỉ cần action (`openDialog`, `openTask`), lấy qua selector
+ *   thì không vẽ lại khi hộp thoại mở/đóng; chỉ OverlayHost, TaskDrawer (đọc
+ *   `dialog`, `taskId`) vẽ lại.
+ * - Không cần Provider bọc; mở được hộp thoại từ ngoài React
+ *   (`useUiStore.getState().openDialog(...)`), ví dụ trong callback sau khi gọi API.
+ */
 
+import { create } from "zustand"
 
 /** Các hộp thoại dùng chung, mở được từ bất kỳ màn hình nào. */
 export type DialogState =
@@ -20,38 +28,33 @@ export type DialogState =
   | { kind: "clarify"; reviewId: string }
   | { kind: "answer-clarification"; clarificationId: string }
 
-type UiStore = {
+export type UiState = {
+  /** Task đang mở trong drawer. */
   taskId: string | null
   openTask: (id: string) => void
   closeTask: () => void
+  /** Hộp thoại đang mở (mỗi lúc một hộp). */
   dialog: DialogState | null
   openDialog: (dialog: DialogState) => void
   closeDialog: () => void
+  /** Đóng hết, dùng khi rời app (đăng xuất, hết phiên). */
+  resetUi: () => void
 }
 
-const UiContext = createContext<UiStore | null>(null)
+export const useUiStore = create<UiState>()((set) => ({
+  taskId: null,
+  openTask: (taskId) => set({ taskId }),
+  closeTask: () => set({ taskId: null }),
+  dialog: null,
+  openDialog: (dialog) => set({ dialog }),
+  closeDialog: () => set({ dialog: null }),
+  resetUi: () => set({ taskId: null, dialog: null }),
+}))
 
-export function UiProvider({ children }: { children: React.ReactNode }) {
-  const [taskId, setTaskId] = useState<string | null>(null)
-  const [dialog, setDialog] = useState<DialogState | null>(null)
-
-  const store = useMemo<UiStore>(
-    () => ({
-      taskId,
-      openTask: setTaskId,
-      closeTask: () => setTaskId(null),
-      dialog,
-      openDialog: setDialog,
-      closeDialog: () => setDialog(null),
-    }),
-    [taskId, dialog]
-  )
-
-  return <UiContext value={store}>{children}</UiContext>
-}
-
-export function useUi() {
-  const store = use(UiContext)
-  if (!store) throw new Error("useUi phải nằm trong UiProvider")
-  return store
+/**
+ * Toàn bộ state + action như bản Context cũ (vẽ lại khi hộp thoại/drawer đổi).
+ * Chỉ cần action thì dùng `useUiStore((s) => s.openDialog)`.
+ */
+export function useUi(): UiState {
+  return useUiStore()
 }

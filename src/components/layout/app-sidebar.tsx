@@ -8,8 +8,8 @@ import { cn } from "cn"
 
 import { Logo } from "@/components/brand/logo"
 import { UserMenu } from "@/components/layout/user-menu"
-import { useUi } from "@/components/providers/ui-store"
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useUiStore } from "@/components/providers/ui-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import {
   Sidebar,
   SidebarContent,
@@ -42,9 +42,12 @@ const quickClass =
 
 export function AppSidebar() {
   const pathname = usePathname()
-  const { access, clarifications, tasks } = useWorkspace()
+  // Selector: sidebar chỉ vẽ lại khi quyền, task hoặc yêu cầu làm rõ đổi.
+  const access = useWorkspaceStore((s) => s.access)
+  const clarifications = useWorkspaceStore((s) => s.clarifications)
+  const tasks = useWorkspaceStore((s) => s.tasks)
   const views = useViews()
-  const { openDialog } = useUi()
+  const openDialog = useUiStore((s) => s.openDialog)
   const { isMobile, setOpenMobile } = useSidebar()
 
   const counts: Record<BadgeKey, number> = {
@@ -142,7 +145,7 @@ function NavTree({
   counts: Record<BadgeKey, number>
   onNavigate: () => void
 }) {
-  const { access } = useWorkspace()
+  const access = useWorkspaceStore((s) => s.access)
   // Nhóm đang mở do người dùng bấm; nhóm chứa trang hiện tại luôn mở.
   const [opened, setOpened] = useState<Record<string, boolean>>({})
 

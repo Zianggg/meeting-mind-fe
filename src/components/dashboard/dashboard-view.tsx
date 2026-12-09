@@ -12,7 +12,7 @@ import {
   TaskStatusPanel,
   WorkloadPanel,
 } from "@/components/charts/widgets"
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import { KpiCard } from "@/components/shared/kpi-card"
 import { ListPanel, RowTitle, rowLinkClass } from "@/components/shared/panel"
 import { AvatarStack } from "@/components/shared/person"
@@ -36,7 +36,7 @@ function currentWeek() {
 }
 
 export function DashboardView() {
-  const { role } = useWorkspace()
+  const role = useWorkspaceStore((s) => s.role)
   const v = useViews()
   const next = v.upcoming.find((m) => role !== "member" || m.participants.some((p) => p.userId === ME))
 

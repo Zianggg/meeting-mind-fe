@@ -7,7 +7,7 @@ import { Building2, Check, ChevronUp, LogOut, Monitor, Moon, Sun, UserRound } fr
 import { useTheme } from "next-themes"
 import { cn } from "cn"
 
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -32,7 +32,7 @@ const roleText: Record<string, string> = { OWNER: "Chủ sở hữu", ADMIN: "Ad
 
 export function UserMenu() {
   const router = useRouter()
-  const { role } = useWorkspace()
+  const role = useWorkspaceStore((s) => s.role)
   const { theme, setTheme } = useTheme()
   const me = getPerson(ME)
   const current = roleProfiles[role]

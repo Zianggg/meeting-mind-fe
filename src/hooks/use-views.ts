@@ -1,8 +1,9 @@
 "use client"
 
 import { useMemo } from "react"
+import { useShallow } from "zustand/react/shallow"
 
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import { TODAY } from "@/lib/data/meetings"
 import { ME } from "@/lib/data/people"
 import type { Meeting } from "@/lib/data/types"
@@ -14,7 +15,10 @@ const byStart = (a: Meeting, b: Meeting) => `${a.date}${a.time}`.localeCompare(`
  * đọc thẳng store, để không lộ dữ liệu ngoài quyền (§13.10).
  */
 export function useViews() {
-  const ws = useWorkspace()
+  // Chỉ subscribe 5 trường dùng ở dưới: đổi transcript, biên bản, ghi chú… không làm vẽ lại.
+  const ws = useWorkspaceStore(
+    useShallow((s) => ({ meetings: s.meetings, tasks: s.tasks, risks: s.risks, reviews: s.reviews, access: s.access }))
+  )
   const { access } = ws
 
   return useMemo(() => {

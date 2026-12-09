@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useRef, useState, 
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { useWorkspace } from "@/components/providers/workspace-store"
+import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import * as live from "@/lib/api/live"
 import { ME, getPerson } from "@/lib/data/people"
 import { appendLiveHistory, loadLiveHistory, type PastSession } from "@/lib/live-history"
@@ -28,6 +28,17 @@ import { hhmmss } from "@/lib/format"
  * Luồng: chọn micro (hộp thoại) → màn ghi âm ở trạng thái "sẵn sàng" → bấm nút đỏ
  * để ghi. Nằm ở cấp app-shell để chuyển trang vẫn ghi tiếp. Bản ghi giữ trong bộ
  * nhớ trình duyệt tới khi tải lên xong; tải lỗi thì giữ lại để thử lại hoặc lưu về máy.
+ *
+ * Vì sao vẫn là Context (không chuyển sang Zustand như workspace/ui):
+ * - State gắn với đối tượng trình duyệt (MediaStream, MediaRecorder,
+ *   SpeechRecognition, AudioContext, hẹn giờ) không tuần tự hoá được, giữ trong
+ *   ref và dừng/giải phóng bằng effect cleanup theo vòng đời component; đưa vào
+ *   store toàn cục thì chúng sống lâu hơn component, dễ quên dừng micro, hẹn giờ.
+ * - Đồng hồ (0,5 s) và lời phiên âm tạm đổi liên tục nhưng chỉ ~5 component
+ *   dùng (thanh ghi âm, màn ghi âm, hộp kết thúc…) và cả 5 đều hiển thị chính
+ *   các giá trị đó, nên selector không bớt được lần vẽ lại đáng kể.
+ * - Chỉ có nghĩa trong app-shell (một phiên ghi mỗi tab), không cần đọc từ ngoài React.
+ * Phần nó cần từ workspace thì lấy qua selector Zustand (hai action cố định).
  */
 
 export type RecordingPhase = "idle" | "ready" | "recording" | "paused" | "uploading" | "failed"
@@ -123,7 +134,9 @@ const LIVE_FAILURES_BEFORE_WARNING = 2
 
 function useRecordingState() {
   const router = useRouter()
-  const { reloadWorkspace, addNotes } = useWorkspace()
+  // Chỉ lấy hai action (tham chiếu cố định): ghi âm không vẽ lại mỗi khi dữ liệu workspace đổi.
+  const reloadWorkspace = useWorkspaceStore((s) => s.reloadWorkspace)
+  const addNotes = useWorkspaceStore((s) => s.addNotes)
   const [phase, setPhase] = useState<RecordingPhase>("idle")
   const [session, setSession] = useState<Session | null>(null)
   const [seconds, setSeconds] = useState(0)
