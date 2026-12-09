@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Báo cáo coverage do Jest sinh ra.
+    "coverage/**",
   ]),
 ]);
 
