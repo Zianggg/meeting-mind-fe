@@ -12,6 +12,8 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { cn } from "cn"
 
+import { useElementWidth } from "@/hooks/use-element-width"
+
 const EASE = "ease-[cubic-bezier(0.22,1,0.36,1)]"
 const GROW = `transition-all duration-700 ${EASE} motion-reduce:transition-none`
 
@@ -23,20 +25,6 @@ export function useReveal() {
     return () => cancelAnimationFrame(id)
   }, [])
   return shown
-}
-
-/** Bề rộng hiện tại của phần tử (để thưa nhãn trục trên màn hình hẹp). */
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null)
-  const [width, setWidth] = useState(0)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setWidth(e.contentRect.width))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, width] as const
 }
 
 /** Số đếm dần từ 0 tới giá trị (khoảng 0,7 s), giữ nguyên nếu không phải số. */
@@ -134,7 +122,7 @@ export function ColumnChart({
   // Trục Y: 0, giữa, đỉnh làm tròn lên số chẵn dễ đọc.
   const top = max <= 4 ? max : Math.ceil(max / 2) * 2
   const n = columns.length
-  const [plotRef, plotWidth] = useWidth<HTMLDivElement>()
+  const [plotRef, plotWidth] = useElementWidth<HTMLDivElement>() // bề rộng vùng vẽ để thưa nhãn trục trên màn hình hẹp
   // Mỗi nhãn cần chừng 46px ("Tuần này", "22/12"); hẹp thì cách vài cột mới ghi một nhãn.
   const every = Math.max(1, Math.ceil((n * 46) / (plotWidth || n * 46)))
 

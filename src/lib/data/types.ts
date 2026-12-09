@@ -3,6 +3,16 @@
  * để khi nối API chỉ cần đổi nguồn dữ liệu, không phải đổi component.
  */
 
+/* ---------- Type guard dùng chung ---------- */
+
+/**
+ * Tạo type guard từ danh sách giá trị hợp lệ: `isX(v)` đúng thì TypeScript hiểu
+ * `v` là `T`. Dùng khi nhận chuỗi từ API hoặc ô chọn, thay cho ép kiểu `as`.
+ */
+export function oneOf<const T extends string>(values: readonly T[]) {
+  return (value: unknown): value is T => typeof value === "string" && values.some((v) => v === value)
+}
+
 /* ---------- Vai trò (PROJECT_OVERVIEW §13.1) ---------- */
 
 export type WorkspaceRole = "OWNER" | "ADMIN" | "MEMBER" | "VIEWER"
@@ -56,9 +66,13 @@ export type Project = {
 /* ---------- Cuộc họp ---------- */
 
 /** `live_caption`: extension đọc phụ đề Google Meet, chỉ có ở dữ liệu backend. */
-export type SourceType = "in_person" | "meeting_link" | "upload" | "live_caption"
+export const SOURCE_TYPES = ["in_person", "meeting_link", "upload", "live_caption"] as const
+export type SourceType = (typeof SOURCE_TYPES)[number]
+export const isSourceType = oneOf(SOURCE_TYPES)
 export type Visibility = "project" | "participants" | "private"
-export type ParticipantRole = "host" | "secretary" | "presenter" | "approver" | "participant"
+export const PARTICIPANT_ROLES = ["host", "secretary", "presenter", "approver", "participant"] as const
+export type ParticipantRole = (typeof PARTICIPANT_ROLES)[number]
+export const isParticipantRole = oneOf(PARTICIPANT_ROLES)
 
 /**
  * Giai đoạn hiển thị của cuộc họp, gộp từ `meetings.status`, `processing_jobs`
@@ -72,15 +86,18 @@ export type ParticipantRole = "host" | "secretary" | "presenter" | "approver" | 
  * - pending_review → biên bản đã gửi, chờ duyệt
  * - completed      → biên bản đã duyệt
  */
-export type MeetingPhase =
-  | "scheduled"
-  | "bot_scheduled"
-  | "processing"
-  | "failed"
-  | "draft"
-  | "awaiting_minutes"
-  | "pending_review"
-  | "completed"
+export const MEETING_PHASES = [
+  "scheduled",
+  "bot_scheduled",
+  "processing",
+  "failed",
+  "draft",
+  "awaiting_minutes",
+  "pending_review",
+  "completed",
+] as const
+export type MeetingPhase = (typeof MEETING_PHASES)[number]
+export const isMeetingPhase = oneOf(MEETING_PHASES)
 
 export type MinutesStatus = "draft" | "pending_approval" | "approved"
 
@@ -136,7 +153,9 @@ export type TranscriptSegment = {
   overlapping?: boolean
 }
 
-export type NoteType = "info" | "decision" | "action" | "question" | "idea" | "clarify" | "mark"
+export const NOTE_TYPES = ["info", "decision", "action", "question", "idea", "clarify", "mark"] as const
+export type NoteType = (typeof NOTE_TYPES)[number]
+export const isNoteType = oneOf(NOTE_TYPES)
 
 export type Note = {
   id: string
@@ -151,8 +170,13 @@ export type Note = {
 
 /* ---------- Công việc ---------- */
 
-export type TaskStatus = "todo" | "in_progress" | "blocked" | "done"
-export type Priority = "high" | "medium" | "low"
+export const TASK_STATUSES = ["todo", "in_progress", "blocked", "done"] as const
+export type TaskStatus = (typeof TASK_STATUSES)[number]
+export const isTaskStatus = oneOf(TASK_STATUSES)
+
+export const PRIORITIES = ["high", "medium", "low"] as const
+export type Priority = (typeof PRIORITIES)[number]
+export const isPriority = oneOf(PRIORITIES)
 
 export type TaskComment = { authorId: string; body: string; at: string }
 
@@ -187,7 +211,9 @@ export type ActionItem = {
   serverChecked?: boolean
 }
 
-export type ReviewStatus = "pending" | "needs_clarification" | "approved" | "rejected" | "merged"
+export const REVIEW_STATUSES = ["pending", "needs_clarification", "approved", "rejected", "merged"] as const
+export type ReviewStatus = (typeof REVIEW_STATUSES)[number]
+export const isReviewStatus = oneOf(REVIEW_STATUSES)
 export type Confidence = "high" | "medium" | "low"
 
 export type ReviewItem = {

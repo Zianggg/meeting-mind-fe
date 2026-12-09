@@ -11,19 +11,17 @@ import type {
   MinutesStatus,
   Note,
   NoteType,
-  ParticipantRole,
-  Priority,
+  Participant,
   Project,
   ProjectMember,
   ProjectRole,
   ReviewItem,
-  ReviewStatus,
-  SourceType,
   TaskComment,
   TaskStatus,
   TranscriptSegment,
   WorkspaceRole,
 } from "@/lib/data/types"
+import { isMeetingPhase, isNoteType, isParticipantRole, isPriority, isReviewStatus, isSourceType, isTaskStatus } from "@/lib/data/types"
 import { hhmmss } from "@/lib/format"
 
 /**
@@ -52,7 +50,8 @@ export type ApiTask = {
   assigneeId: string | null
   deadline: string | null
   priority: string
-  status: TaskStatus
+  /** Chuỗi thô từ API; `toTask` kiểm tra bằng `isTaskStatus`. */
+  status: string
   needsReviewReason?: string | null
   externalLinks?: { provider: "trello" | "telegram"; status: "synced" | "failed" | "skipped"; externalUrl?: string; error?: string }[] | null
 }
@@ -99,7 +98,8 @@ export type ApiMeeting = {
   approverId?: string | null
   /** Người đang xem duyệt được biên bản, đề xuất AI của cuộc họp này. */
   canApprove?: boolean
-  phase: MeetingPhase
+  /** Chuỗi thô từ API; `toMeeting` kiểm tra bằng `isMeetingPhase`. */
+  phase: string
   minutesStatus?: MinutesStatus
   latestJob?: { type: string; status: string; error?: string | null }
   /** Người tham dự đã lưu của cuộc họp. */
@@ -261,17 +261,12 @@ const pad = (n: number) => String(n).padStart(2, "0")
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const localTime = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`
 
-const sourceTypes: Record<string, SourceType> = {
-  in_person: "in_person",
-  meeting_link: "meeting_link",
-  upload: "upload",
-  live_caption: "live_caption",
-}
-
 export function toMeeting(m: ApiMeeting): Meeting {
   const start = new Date(m.actualStartAt ?? m.scheduledStartAt ?? m.createdAt ?? Date.now())
   const endIso = m.actualEndAt ?? m.scheduledEndAt
   const durationMin = endIso ? Math.max(0, Math.round((new Date(endIso).getTime() - start.getTime()) / 60000)) : 0
+  // Giai đoạn lạ (backend mới thêm) coi như "đã lên lịch" thay vì làm hỏng nhãn, bộ lọc.
+  const phase: MeetingPhase = isMeetingPhase(m.phase) ? m.phase : "scheduled"
   return {
     id: m._id,
     title: m.title,
@@ -279,9 +274,9 @@ export function toMeeting(m: ApiMeeting): Meeting {
     date: localDate(start),
     time: localTime(start),
     durationMin,
-    sourceType: sourceTypes[m.sourceType] ?? "meeting_link",
+    sourceType: isSourceType(m.sourceType) ? m.sourceType : "meeting_link",
     visibility: m.accessScope === "restricted" ? "participants" : "project",
-    phase: m.phase,
+    phase,
     participants: m.participants?.some((p) => p.userId)
       ? toParticipants(m.participants)
       : [{ userId: toUiUser(m.createdById)!, role: "host" }],
@@ -289,9 +284,9 @@ export function toMeeting(m: ApiMeeting): Meeting {
     approverId: toUiUser(m.approverId ?? undefined) ?? undefined,
     canApprove: m.canApprove,
     minutesStatus: m.minutesStatus,
-    error: m.phase === "failed" ? (m.latestJob?.error ?? "Xử lý thất bại") : undefined,
+    error: phase === "failed" ? (m.latestJob?.error ?? "Xử lý thất bại") : undefined,
     processing:
-      m.phase !== "processing"
+      phase !== "processing"
         ? undefined
         : m.status === "in_progress"
           ? { step: 0, pct: 0, source: "Đang họp", label: "Đang họp" }
@@ -342,9 +337,6 @@ export function toTranscript(
 
 /* ---------- Đề xuất AI và biên bản ---------- */
 
-const reviewStatuses: ReviewStatus[] = ["pending", "needs_clarification", "approved", "rejected", "merged"]
-const priorities: Priority[] = ["high", "medium", "low"]
-
 const toConfidence = (c: number | undefined): Confidence =>
   c === undefined ? "medium" : c >= 0.8 ? "high" : c >= 0.5 ? "medium" : "low"
 
@@ -357,7 +349,7 @@ export function toReviews(items: ApiReviewItem[], meeting: Meeting, transcript: 
       return {
         id: i._id,
         meetingId: meeting.id,
-        status: reviewStatuses.includes(i.status as ReviewStatus) ? (i.status as ReviewStatus) : "pending",
+        status: isReviewStatus(i.status) ? i.status : "pending",
         title: p.title ?? "(chưa có tiêu đề)",
         proposerId: meeting.createdById,
         // AI chỉ gợi tên; khớp sang tài khoản là việc của người duyệt (§6.9).
@@ -366,7 +358,7 @@ export function toReviews(items: ApiReviewItem[], meeting: Meeting, transcript: 
         approverId: toUiUser(p.approverId) ?? null,
         deadline: p.deadline ?? null,
         deadlineRawText: p.deadlineRawText,
-        priority: priorities.includes(p.priority as Priority) ? (p.priority as Priority) : "medium",
+        priority: isPriority(p.priority) ? p.priority : "medium",
         confidence: toConfidence(p.confidence),
         // Chỉ báo thiếu khi thật sự còn thiếu: hệ thống đã khớp tên AI gợi ý với
         // tài khoản và đổi cụm chỉ hạn thành ngày thì không báo nữa.
@@ -408,6 +400,7 @@ export function toMinutes(version: ApiMinutesVersion, items: ApiReviewItem[]): L
 const isoDate = (iso: string | null) => (iso ? localDate(new Date(iso)) : null)
 
 export function toTask(t: ApiTask): ActionItem {
+  const status: TaskStatus = isTaskStatus(t.status) ? t.status : "todo"
   return {
     id: t._id,
     title: t.title,
@@ -416,9 +409,9 @@ export function toTask(t: ApiTask): ActionItem {
     meetingId: t.meetingId ?? "",
     assigneeId: toUiUser(t.assigneeId),
     deadline: isoDate(t.deadline),
-    status: t.status,
-    priority: t.priority === "urgent" ? "high" : priorities.includes(t.priority as Priority) ? (t.priority as Priority) : "medium",
-    blockedReason: t.status === "blocked" ? (t.description ?? undefined) : undefined,
+    status,
+    priority: t.priority === "urgent" ? "high" : isPriority(t.priority) ? t.priority : "medium",
+    blockedReason: status === "blocked" ? (t.description ?? undefined) : undefined,
     needsReviewReason: t.needsReviewReason === "speaker_changed" ? "speaker_changed" : undefined,
     externalLinks: (t.externalLinks ?? [])
       .filter((l) => l.status !== "skipped")
@@ -445,11 +438,9 @@ export const toComment = (c: ApiComment): TaskComment => ({
 /** Ghi chú cá nhân được chủ sở hữu cho đưa vào biên bản; trùng hằng số backend. */
 export const NOTE_TAG_IN_MINUTES = "use_in_minutes"
 
-const noteTypes: NoteType[] = ["info", "decision", "action", "question", "idea", "clarify", "mark"]
-
 export const toNote = (n: ApiNote): Note => ({
   id: n._id,
-  type: noteTypes.includes(n.type as NoteType) ? (n.type as NoteType) : "info",
+  type: isNoteType(n.type) ? n.type : "info",
   at: hhmmss(Math.floor((n.recordingMs ?? 0) / 1000)),
   authorId: toUiUser(n.authorId)!,
   visibility: n.visibility,
@@ -463,14 +454,12 @@ export const toApiNoteType = (type: NoteType) => (type === "mark" ? "info" : typ
 export const toAgenda = (items: ApiAgendaItem[]): AgendaItem[] =>
   items.map((a) => ({ title: a.title, plannedMinutes: a.plannedMinutes ?? 0 }))
 
-const participantRoles: ParticipantRole[] = ["host", "secretary", "presenter", "approver", "participant"]
-
-export const toParticipants = (list: ApiParticipant[]) =>
+export const toParticipants = (list: ApiParticipant[]): Participant[] =>
   list
     .filter((p) => p.userId)
     .map((p) => ({
       userId: toUiUser(p.userId)!,
-      role: participantRoles.includes(p.role as ParticipantRole) ? (p.role as ParticipantRole) : ("participant" as const),
+      role: isParticipantRole(p.role) ? p.role : "participant",
     }))
 
 /** Ngày giờ địa phương "YYYY-MM-DDTHH:mm" của input datetime-local → ISO. */

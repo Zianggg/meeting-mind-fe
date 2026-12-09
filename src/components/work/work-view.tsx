@@ -18,6 +18,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
+import { createKanban } from "@/components/work/kanban"
 import { ReviewCard } from "@/components/work/review-card"
 import { useViews } from "@/hooks/use-views"
 import { TODAY } from "@/lib/data/meetings"
@@ -145,18 +146,17 @@ function ReviewQueue({ selected }: { selected: string[] }) {
 
 /* ---------- Task board ---------- */
 
+/** Bảng Kanban của task: cột theo trạng thái, mã cột có kiểu TaskStatus. */
+const TaskKanban = createKanban<TaskStatus>()
+
 /** Bảng Kanban kéo-thả; `hideProject` khi đã nằm trong trang của một dự án. */
 export function TaskBoard({ filter, hideProject = false }: { filter: (t: ActionItem) => boolean; hideProject?: boolean }) {
   const { access, moveTask } = useWorkspace()
   const { openTask, openDialog } = useUi()
   const { tasks } = useViews()
-  const [dragId, setDragId] = useState<string | null>(null)
-  const [over, setOver] = useState<TaskStatus | null>(null)
 
-  const drop = (status: TaskStatus) => {
-    const task = tasks.find((t) => t.id === dragId)
-    setDragId(null)
-    setOver(null)
+  const move = (taskId: string, status: TaskStatus) => {
+    const task = tasks.find((t) => t.id === taskId)
     if (!task || task.status === status) return
     if (!access.canUpdateTaskStatus(task)) return toast.error("Bạn chỉ đổi được trạng thái task của mình")
     if (status === "blocked") return openDialog({ kind: "block-reason", taskId: task.id })
@@ -165,53 +165,21 @@ export function TaskBoard({ filter, hideProject = false }: { filter: (t: ActionI
   }
 
   return (
-    <div className="grid grid-cols-[repeat(4,minmax(230px,1fr))] gap-3.5 overflow-x-auto pb-1.5">
+    <TaskKanban onMove={move} className="grid-cols-[repeat(4,minmax(230px,1fr))]">
       {taskStatuses.map((status) => {
         const list = tasks.filter((t) => t.status === status && filter(t))
         return (
-          <section
-            key={status}
-            aria-label={taskStatusMeta[status].label}
-            onDragOver={(e) => {
-              if (!dragId) return
-              e.preventDefault()
-              setOver(status)
-            }}
-            onDragLeave={() => setOver((o) => (o === status ? null : o))}
-            onDrop={(e) => {
-              e.preventDefault()
-              drop(status)
-            }}
-            className={cn(
-              "flex min-w-0 flex-col gap-2 rounded-2xl bg-muted p-2.5",
-              over === status && "bg-primary-soft outline-2 -outline-offset-4 outline-primary-pastel outline-dashed"
-            )}
-          >
-            <h3 className="mx-1.5 my-1 flex items-center gap-2 text-[13px] font-bold">
-              <i className="size-2 rounded-full" style={{ background: taskStatusMeta[status].color }} />
+          <TaskKanban.Column key={status} id={status} aria-label={taskStatusMeta[status].label}>
+            <TaskKanban.ColumnTitle color={taskStatusMeta[status].color} count={list.length}>
               {taskStatusMeta[status].label}
-              <CountChip className="bg-card">{list.length}</CountChip>
-            </h3>
+            </TaskKanban.ColumnTitle>
             {list.map((t) => (
-              <button
+              <TaskKanban.Card
                 key={t.id}
-                type="button"
-                draggable={access.canUpdateTaskStatus(t)}
-                onDragStart={(e) => {
-                  setDragId(t.id)
-                  e.dataTransfer.effectAllowed = "move"
-                }}
-                onDragEnd={() => {
-                  setDragId(null)
-                  setOver(null)
-                }}
+                id={t.id}
+                canDrag={access.canUpdateTaskStatus(t)}
                 onClick={() => openTask(t.id)}
-                className={cn(
-                  "flex flex-col gap-2 rounded-xl border bg-card px-3 py-2.75 text-left text-[13px] shadow-card focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-                  access.canUpdateTaskStatus(t) && "cursor-grab",
-                  isOverdue(t) && "shadow-[inset_3px_0_0_var(--bad),var(--shadow-card-value)]",
-                  dragId === t.id && "opacity-40"
-                )}
+                className={cn(isOverdue(t) && "shadow-[inset_3px_0_0_var(--bad),var(--shadow-card-value)]")}
               >
                 <b className="font-semibold">{t.title}</b>
                 {t.blockedReason && <span className="rounded-lg bg-bad-soft px-2 py-1 text-[12.5px] text-bad">{t.blockedReason}</span>}
@@ -241,13 +209,13 @@ export function TaskBoard({ filter, hideProject = false }: { filter: (t: ActionI
                     <DueDate task={t} />
                   </span>
                 </span>
-              </button>
+              </TaskKanban.Card>
             ))}
-            {list.length === 0 && <p className="py-3.5 text-center text-[12.5px] text-faint">Kéo task vào đây</p>}
-          </section>
+            {list.length === 0 && <TaskKanban.Empty>Kéo task vào đây</TaskKanban.Empty>}
+          </TaskKanban.Column>
         )
       })}
-    </div>
+    </TaskKanban>
   )
 }
 

@@ -16,9 +16,10 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { usePagination } from "@/hooks/use-pagination"
 import { useViews } from "@/hooks/use-views"
 import { TODAY, processingSteps, sourceLabel, isPastDue } from "@/lib/data/meetings"
-import type { Meeting, SourceType } from "@/lib/data/types"
+import { SOURCE_TYPES, isSourceType, type Meeting, type SourceType } from "@/lib/data/types"
 import { addDays } from "@/lib/format"
 import { matchesSearch } from "@/lib/text"
 
@@ -89,12 +90,6 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
   const [mode, setMode] = useState<SourceType | "">("")
   const [time, setTime] = useState("")
   const [status, setStatus] = useState("")
-  const [page, setPage] = useState(1)
-
-  const resetPage = <T,>(set: (v: T) => void) => (v: T) => {
-    set(v)
-    setPage(1)
-  }
 
   let rows = meetings.filter(
     (m) =>
@@ -108,9 +103,13 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
   if (view === "upcoming" || status === "upcoming")
     rows = [...rows].sort((a, b) => Number(isPastDue(a)) - Number(isPastDue(b)) || byStart(a, b))
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE))
-  const current = Math.min(page, pages)
-  const shown = rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+  const paging = usePagination(rows, PAGE_SIZE)
+  const shown = paging.pageItems
+  // Đổi bộ lọc thì quay về trang 1.
+  const resetPage = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v)
+    paging.reset()
+  }
   const pickerOptions = [...access.visibleProjectIds, ...(view === "all" || view === "personal" ? [PERSONAL] : [])]
   const open = (m: Meeting) => router.push(`/meetings/${m.id}`)
 
@@ -136,9 +135,9 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
           aria-label="Tìm cuộc họp"
         />
         {view !== "personal" && <ProjectPicker options={pickerOptions} value={selected} onChange={resetPage(setSelected)} />}
-        <NativeSelect value={mode} onChange={(e) => resetPage(setMode)(e.target.value as SourceType | "")} aria-label="Hình thức">
+        <NativeSelect value={mode} onChange={(e) => resetPage(setMode)(isSourceType(e.target.value) ? e.target.value : "")} aria-label="Hình thức">
           <option value="">Mọi hình thức</option>
-          {(Object.keys(sourceLabel) as SourceType[]).map((s) => (
+          {SOURCE_TYPES.map((s) => (
             <option key={s} value={s}>
               {sourceLabel[s]}
             </option>
@@ -209,15 +208,15 @@ export function MeetingsList({ view }: { view: MeetingsView }) {
         )}
         <div className="flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3 text-[13px] text-muted-foreground">
           <span>
-            {rows.length ? `${(current - 1) * PAGE_SIZE + 1}–${Math.min(current * PAGE_SIZE, rows.length)}` : 0} / {rows.length} cuộc họp
+            {paging.total ? `${paging.range[0]}–${paging.range[1]}` : 0} / {paging.total} cuộc họp
           </span>
-          <Button variant="outline" size="sm" disabled={current <= 1} onClick={() => setPage(current - 1)}>
+          <Button variant="outline" size="sm" disabled={!paging.hasPrev} onClick={paging.prev}>
             ‹ Trước
           </Button>
           <span className="font-mono">
-            {current}/{pages}
+            {paging.page}/{paging.pages}
           </span>
-          <Button variant="outline" size="sm" disabled={current >= pages} onClick={() => setPage(current + 1)}>
+          <Button variant="outline" size="sm" disabled={!paging.hasNext} onClick={paging.next}>
             Sau ›
           </Button>
         </div>

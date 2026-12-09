@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { useAsync } from "@/hooks/use-async"
 import * as live from "@/lib/api/live"
 import { getPerson } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
@@ -39,24 +40,6 @@ const dateTime = (iso: string) => {
 }
 
 const duration = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, "0")}`
-
-/** Nạp dữ liệu một lần khi mở trang, kèm hàm nạp lại sau thao tác. */
-function useLoad<T>(load: () => Promise<T>) {
-  const [data, setData] = useState<T | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const reload = useCallback(() => {
-    load()
-      .then((d) => {
-        setData(d)
-        setError(null)
-      })
-      .catch((err) => setError(errorText(err)))
-  }, [load])
-  useEffect(() => {
-    reload()
-  }, [reload])
-  return { data, error, reload }
-}
 
 function Loading({ error }: { error: string | null }) {
   return <p className="px-4.5 py-6 text-[13px] text-muted-foreground">{error ?? "Đang tải…"}</p>
@@ -118,7 +101,7 @@ function useSamplePlayer() {
  * đã xác nhận mới dùng để gợi ý tên người nói trong transcript.
  */
 export function VoiceSamplesSettings() {
-  const { data, error, reload } = useLoad(live.listMemberVoices)
+  const { data, error, reload } = useAsync(live.listMemberVoices)
   const [filter, setFilter] = useState<"" | live.VoiceReviewStatus>("")
   const { playing, play } = useSamplePlayer()
 
@@ -224,7 +207,7 @@ type Draft = { id?: string; name: string; sections: string; projectIds: string[]
 
 /** Mẫu biên bản của workspace; AI viết biên bản cuộc họp của dự án theo mục của mẫu dự án chọn. */
 export function MinutesTemplatesSettings() {
-  const { data, error, reload } = useLoad(live.listMinutesTemplates)
+  const { data, error, reload } = useAsync(live.listMinutesTemplates)
   const [draft, setDraft] = useState<Draft | null>(null)
 
   const duplicate = async (id: string) => {
@@ -395,7 +378,7 @@ export const activityLabel: Record<live.ActivityType, string> = {
 export function ActivityLogSettings() {
   const [type, setType] = useState<"" | live.ActivityType>("")
   const load = useCallback(() => live.listActivity(type || undefined), [type])
-  const { data, error } = useLoad(load)
+  const { data, error } = useAsync(load)
 
   return (
     <>
@@ -477,7 +460,7 @@ type Row = { name: string; letter: string; color: string; detail: string; badge:
  * trong biến môi trường của máy chủ, không nhập qua giao diện.
  */
 export function IntegrationSettings() {
-  const { data, error } = useLoad(live.getIntegrations)
+  const { data, error } = useAsync(live.getIntegrations)
   const status = (key: "trello" | "telegram") => {
     const p = data?.providers.find((x) => x.key === key)
     if (!p) return <Badge>…</Badge>
