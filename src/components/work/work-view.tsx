@@ -94,7 +94,7 @@ export function WorkPage({ view }: { view: WorkView }) {
         )}
       </Toolbar>
       {view === "review" && <ReviewQueue selected={selected} />}
-      {view === "board" && <Board filter={filter} />}
+      {view === "board" && <TaskBoard filter={filter} />}
       {view === "backlog" && <Backlog filter={filter} />}
       {view === "alerts" && <Alerts selected={selected} />}
     </>
@@ -145,7 +145,8 @@ function ReviewQueue({ selected }: { selected: string[] }) {
 
 /* ---------- Task board ---------- */
 
-function Board({ filter }: { filter: (t: ActionItem) => boolean }) {
+/** Bảng Kanban kéo-thả; `hideProject` khi đã nằm trong trang của một dự án. */
+export function TaskBoard({ filter, hideProject = false }: { filter: (t: ActionItem) => boolean; hideProject?: boolean }) {
   const { access, moveTask } = useWorkspace()
   const { openTask, openDialog } = useUi()
   const { tasks } = useViews()
@@ -215,7 +216,7 @@ function Board({ filter }: { filter: (t: ActionItem) => boolean }) {
                 <b className="font-semibold">{t.title}</b>
                 {t.blockedReason && <span className="rounded-lg bg-bad-soft px-2 py-1 text-[12.5px] text-bad">{t.blockedReason}</span>}
                 <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <ProjectTag projectId={t.projectId} />
+                  {!hideProject && <ProjectTag projectId={t.projectId} />}
                   <PriorityBadge priority={t.priority} className="text-[11px]" />
                   {!t.assigneeId && (
                     <Badge variant="warn" className="text-[11px]">

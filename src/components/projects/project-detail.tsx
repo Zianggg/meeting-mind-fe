@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { ProgressRing } from "@/components/charts/charts"
 import { DeadlinePanel, MeetingsTrendPanel, TaskStatusPanel, WorkloadPanel } from "@/components/charts/widgets"
 import { ProjectMembers } from "@/components/projects/project-members"
+import { TaskBoard } from "@/components/work/work-view"
 import { ProjectSquare, projectStats } from "@/components/projects/projects-list"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
@@ -116,6 +117,24 @@ export function ProjectDetail({ id }: { id: string }) {
             <MeetingsTrendPanel meetings={pmeetings} />
             <DeadlinePanel tasks={ptasks} />
           </div>
+          <section aria-labelledby="project-board" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 id="project-board" className="text-base font-bold tracking-tight">
+                Task board của dự án
+              </h2>
+              <span className="text-[12.5px] text-muted-foreground">Kéo thẻ sang cột khác để đổi trạng thái, bấm để xem chi tiết</span>
+              <Button asChild variant="ghost" size="sm" className="ml-auto">
+                <Link href="/work/board">Mở Task board đầy đủ</Link>
+              </Button>
+            </div>
+            {ptasks.length ? (
+              <TaskBoard filter={(t) => t.projectId === project.id} hideProject />
+            ) : (
+              <Panel>
+                <EmptyState title="Dự án chưa có task" className="py-8" />
+              </Panel>
+            )}
+          </section>
         </TabsContent>
 
         <TabsContent value="meetings">
