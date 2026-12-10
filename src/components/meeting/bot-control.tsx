@@ -8,6 +8,7 @@ import { useWorkspace } from "@/components/providers/workspace-store"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import * as live from "@/lib/api/live"
+import { ME } from "@/lib/data/people"
 import type { Meeting } from "@/lib/data/types"
 
 const ACTIVE: live.BotStatus[] = ["queued", "joining", "waiting_admission", "recording"]
@@ -60,7 +61,9 @@ export function BotControl({ meeting }: { meeting: Meeting }) {
     }
   }, [refresh, active])
 
-  if (!access.canManageMeeting(meeting) && !session) return null
+  // Khớp backend: PM/Admin, hoặc người tạo cuộc họp, được mời / dừng bot.
+  const canControl = access.canManageMeeting(meeting) || meeting.createdById === ME
+  if (!canControl && !session) return null
 
   const run = (call: () => Promise<unknown>, message: string) => {
     setPending(true)
@@ -82,7 +85,7 @@ export function BotControl({ meeting }: { meeting: Meeting }) {
           {session?.status === "failed" && session.error ? ` · ${session.error}` : ""}
         </Badge>
       )}
-      {access.canManageMeeting(meeting) &&
+      {canControl &&
         (active ? (
           <Button variant="outline" disabled={pending} onClick={() => run(() => live.stopBot(meeting.id), "Đã yêu cầu bot rời phòng")}>
             Dừng bot

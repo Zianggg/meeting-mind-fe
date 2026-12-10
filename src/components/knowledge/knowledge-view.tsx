@@ -418,15 +418,16 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
             <TableBody>
               {entries.map((n) => (
                 <TableRow key={n.id} className="cursor-pointer" onClick={() => router.push(n.href)}>
-                  <TableCell className="min-w-50 whitespace-normal">
-                    <div className="font-semibold">{n.title}</div>
-                    {n.subtitle && <div className="text-[12px] text-muted-foreground">{n.subtitle}</div>}
+                  {/* Tên tệp dài không dấu cách (tai-lieu-hop-….md) phải tự xuống dòng, không đẩy bảng tràn ngang. */}
+                  <TableCell className="w-[48%] min-w-44 whitespace-normal [overflow-wrap:anywhere]">
+                    <div className="line-clamp-2 font-semibold">{n.title}</div>
+                    {n.subtitle && <div className="line-clamp-2 text-[12px] text-muted-foreground">{n.subtitle}</div>}
                   </TableCell>
                   <TableCell>
                     <Badge variant={typeTone[n.type]}>{n.type}</Badge>
                   </TableCell>
-                  <TableCell>
-                    <ProjectTag projectId={n.projectId} />
+                  <TableCell className="max-w-48 min-w-32 whitespace-normal">
+                    <ProjectTag projectId={n.projectId} className="items-start whitespace-normal [&>i]:mt-1.25" />
                   </TableCell>
                   <TableCell className="font-mono">{shortDate(n.date)}</TableCell>
                 </TableRow>
