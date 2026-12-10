@@ -175,7 +175,8 @@ export function VoiceSettings() {
                   {status.quality && <Badge variant={voiceQualityMeta[status.quality].tone}>{voiceQualityMeta[status.quality].label}</Badge>}
                 </b>
                 <p className="text-[13px] text-muted-foreground">
-                  {status.sampleCount} mẫu · {Math.round(status.seconds ?? 0)} giây giọng nói · cập nhật{" "}
+                  {status.sampleCount} mẫu · {Math.round(status.seconds ?? 0)} giây giọng nói
+                  {!!status.learnedCount && ` · học thêm từ ${status.learnedCount} đoạn họp`} · cập nhật{" "}
                   {status.updatedAt ? new Date(status.updatedAt).toLocaleDateString("vi-VN") : ""}
                   {status.status === "rejected" && " · Admin chưa chấp nhận mẫu này, hãy ghi lại ở chỗ yên tĩnh."}
                 </p>
@@ -271,7 +272,8 @@ export function VoiceSettings() {
               <Checkbox checked={consent} onCheckedChange={(c) => setConsent(!!c)} className="mt-0.5" />
               <span>
                 Tôi đồng ý cho MeetingMind lưu <b>vân giọng</b> và các câu mẫu của tôi (dữ liệu sinh trắc học) để admin xác
-                nhận và nhận ra tôi trong các cuộc họp tôi tham dự. Tôi có thể xoá bất cứ lúc nào.
+                nhận và nhận ra tôi trong các cuộc họp tôi tham dự. Khi một đoạn nói được xác nhận là của tôi, hệ thống
+                học thêm vân giọng từ đoạn đó (chỉ lưu vector, không lưu âm thanh). Tôi có thể xoá bất cứ lúc nào.
               </span>
             </label>
             <div className="flex flex-wrap justify-end gap-2">

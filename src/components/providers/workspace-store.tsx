@@ -408,7 +408,15 @@ export const useWorkspaceStore = create<WorkspaceState>()((set, get) => {
       const raw = transcripts[meetingId]?.find((s) => s.speaker === label)?.rawLabel ?? label
       const recordId = records[meetingId]?.selectedId ?? undefined
       remote(
-        () => live.assignSpeaker(meetingId, raw, userId, recordId, guestName),
+        () =>
+          live.assignSpeaker(meetingId, raw, userId, recordId, guestName).then((res) => {
+            // Người được gắn có hồ sơ giọng: hệ thống học thêm giọng thu trong cuộc họp này.
+            if (res?.voiceLearned) {
+              toast.success("Đã học thêm giọng từ cuộc họp này", {
+                description: "Lần sau MeetingMind nhận ra người này tốt hơn, kể cả qua Google Meet.",
+              })
+            }
+          }),
         () => get().reloadMeeting(meetingId)
       )
     },

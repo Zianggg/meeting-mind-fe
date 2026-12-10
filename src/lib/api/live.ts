@@ -687,6 +687,8 @@ export type VoiceStatus = {
   consentAt?: string
   updatedAt?: string
   hasSamples?: boolean
+  /** Số vân giọng học thêm từ cuộc họp (sau khi có người xác nhận đoạn nói là của mình). */
+  learnedCount?: number
 }
 
 /** Mẫu giọng của một thành viên (màn admin). */
@@ -919,7 +921,7 @@ export const assignSpeaker = (
   transcriptVersionId?: string,
   guestName?: string
 ) =>
-  api(`/workflow/meetings/${meetingId}/speakers`, {
+  api<{ updatedSegments: number; voiceLearned?: boolean }>(`/workflow/meetings/${meetingId}/speakers`, {
     method: "POST",
     body: { speakerLabel, userId: toApiUser(userId), transcriptVersionId, guestName },
   })
