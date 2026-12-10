@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import dynamic from "next/dynamic"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { EyeOff, Upload } from "lucide-react"
@@ -9,6 +10,7 @@ import { cn } from "cn"
 
 import { ThreadSwitcher } from "@/components/knowledge/knowledge-threads"
 import { DocumentUploadDialog } from "@/components/knowledge/meeting-documents"
+import type { PreviewDoc } from "@/components/knowledge/document-preview"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { PageHeader, Toolbar } from "@/components/shared/page-header"
 import { Panel, PanelHeader } from "@/components/shared/panel"
@@ -24,6 +26,12 @@ import * as live from "@/lib/api/live"
 import { shortDate } from "@/lib/format"
 import { matchesSearch } from "@/lib/text"
 
+// Chỉ tải khi mở xem trước (kèm mammoth cho .docx).
+const DocumentPreview = dynamic(
+  () => import("@/components/knowledge/document-preview").then((m) => m.DocumentPreview),
+  { ssr: false }
+)
+
 const INSUFFICIENT = "Chưa đủ thông tin trong các cuộc họp bạn có quyền xem."
 
 type EntryType = "Transcript" | "Biên bản" | "Quyết định" | "Công việc" | "Ghi chú" | "Tài liệu"
@@ -38,9 +46,19 @@ type Entry = {
   projectId: string | null
   date: string
   href: string
+  /** Nguồn là tài liệu tải lên: bấm thì xem trước thay vì mở cuộc họp. */
+  doc?: PreviewDoc
 }
 
-type ShownCitation = { n: number; label: string; href: string; at?: string; kind?: string; quote?: string }
+type ShownCitation = {
+  n: number
+  label: string
+  href: string
+  at?: string
+  kind?: string
+  quote?: string
+  doc?: PreviewDoc
+}
 
 type Message =
   | { role: "user"; text: string }
@@ -149,6 +167,7 @@ const toCitation = (c: live.KnowledgeCitation): ShownCitation => ({
   at: clock(c.startMs),
   kind: sourceLabel[c.sourceType] ?? c.sourceType,
   quote: c.speaker ? `${c.speaker}: “${c.quote}”` : c.quote,
+  doc: c.sourceType === "document" ? { id: c.sourceId, name: c.meetingTitle, meetingId: c.meetingId } : undefined,
 })
 
 /** Câu trả lời vừa hỏi và tin đọc lại từ hội thoại cũ hiện giống nhau. */
@@ -200,6 +219,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
   const [messages, setMessages] = useState<Message[]>([])
   const [pending, setPending] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [preview, setPreview] = useState<PreviewDoc | null>(null)
   // Nguồn đã lập chỉ mục ở ai-service (Core lọc theo quyền). null = đang tải.
   const [sources, setSources] = useState<live.KnowledgeSource[] | null>(null)
   const [sourcesError, setSourcesError] = useState<string | null>(null)
@@ -328,6 +348,10 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
           projectId: s.projectId,
           date: localDay(s.meetingDate ?? s.indexedAt),
           href: `/meetings/${s.meetingId}?tab=${sourceTab[s.sourceType] ?? "overview"}`,
+          doc:
+            s.sourceType === "document"
+              ? { id: s.sourceId, name: s.title || s.meetingTitle, meetingId: s.meetingId }
+              : undefined,
         }))
         .sort((a, b) => b.date.localeCompare(a.date))
   const entries = allEntries.filter(
@@ -417,7 +441,12 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
             </TableHeader>
             <TableBody>
               {entries.map((n) => (
-                <TableRow key={n.id} className="cursor-pointer" onClick={() => router.push(n.href)}>
+                <TableRow
+                  key={n.id}
+                  className="cursor-pointer"
+                  title={n.doc ? "Xem trước tài liệu" : undefined}
+                  onClick={() => (n.doc ? setPreview(n.doc) : router.push(n.href))}
+                >
                   {/* Tên tệp dài không dấu cách (tai-lieu-hop-….md) phải tự xuống dòng, không đẩy bảng tràn ngang. */}
                   <TableCell className="w-[48%] min-w-44 whitespace-normal [overflow-wrap:anywhere]">
                     <div className="line-clamp-2 font-semibold">{n.title}</div>
@@ -522,24 +551,45 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
                   )}
                   {m.citations.length > 0 && (
                     <div className="mt-2.5 flex flex-col gap-1.5 whitespace-normal">
-                      {m.citations.map((c, j) => (
-                        <Link
-                          key={j}
-                          href={c.href}
-                          title={c.quote}
-                          className="flex flex-col gap-0.5 rounded-lg border bg-card px-2.5 py-1.75 text-[12.5px] hover:border-primary-pastel"
-                        >
-                          <span className="flex min-w-0 items-center gap-2">
-                            <b className="font-mono font-medium text-primary-text">[{c.n}]</b>
-                            <span className="min-w-0 truncate">
-                              {c.label}
-                              {c.at && ` · ${c.at}`}
-                              {c.kind && ` · ${c.kind}`}
+                      {m.citations.map((c, j) => {
+                        const body = (
+                          <>
+                            <span className="flex min-w-0 items-center gap-2">
+                              <b className="font-mono font-medium text-primary-text">[{c.n}]</b>
+                              <span className="min-w-0 truncate">
+                                {c.label}
+                                {c.at && ` · ${c.at}`}
+                                {c.kind && ` · ${c.kind}`}
+                              </span>
                             </span>
-                          </span>
-                          {c.quote && <span className="line-clamp-2 text-[12px] text-muted-foreground">{c.quote}</span>}
-                        </Link>
-                      ))}
+                            {c.quote && <span className="line-clamp-2 text-[12px] text-muted-foreground">{c.quote}</span>}
+                          </>
+                        )
+                        const cls =
+                          "flex flex-col gap-0.5 rounded-lg border bg-card px-2.5 py-1.75 text-left text-[12.5px] hover:border-primary-pastel"
+                        const doc = c.doc
+                        // Trích từ tài liệu: mở xem trước ngay, tên tệp lấy từ notebook.
+                        return doc ? (
+                          <button
+                            key={j}
+                            type="button"
+                            title={c.quote}
+                            className={cls}
+                            onClick={() =>
+                              setPreview({
+                                ...doc,
+                                name: sources?.find((s) => s.sourceId === doc.id)?.title || doc.name,
+                              })
+                            }
+                          >
+                            {body}
+                          </button>
+                        ) : (
+                          <Link key={j} href={c.href} title={c.quote} className={cls}>
+                            {body}
+                          </Link>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -593,6 +643,7 @@ export function KnowledgeView({ initialQuery }: { initialQuery: string }) {
           </form>
         </Panel>
       </div>
+      {preview && <DocumentPreview doc={preview} onClose={() => setPreview(null)} />}
       {uploading && (
         <DocumentUploadDialog
           meetings={uploadTargets}

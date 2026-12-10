@@ -19,6 +19,7 @@ export function Modal({
   dismissible = true,
   footer,
   children,
+  className,
 }: {
   open?: boolean
   onOpenChange: (open: boolean) => void
@@ -31,6 +32,8 @@ export function Modal({
   dismissible?: boolean
   footer?: React.ReactNode
   children: React.ReactNode
+  /** Thêm lớp cho khung hộp thoại (vd. rộng hơn `wide` khi xem trước tài liệu). */
+  className?: string
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -40,7 +43,8 @@ export function Modal({
         onPointerDownOutside={(e) => !dismissible && e.preventDefault()}
         className={cn(
           "flex max-h-[calc(100dvh-40px)] flex-col gap-0 overflow-hidden rounded-[20px] p-0 shadow-float sm:max-w-130",
-          wide && "sm:max-w-190"
+          wide && "sm:max-w-190",
+          className
         )}
       >
         <div className="flex items-center gap-3 px-5 pt-4.5 pb-1.5">

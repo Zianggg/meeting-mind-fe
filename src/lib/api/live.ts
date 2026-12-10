@@ -1149,3 +1149,6 @@ export function uploadMeetingDocument(meetingId: string, file: File): Promise<Me
 }
 
 export const deleteMeetingDocument = (fileId: string) => api(`/workflow/documents/${fileId}`, { method: "DELETE" })
+
+/** Nội dung tài liệu để xem trước: tải qua fetch có token (iframe / img không tự gửi token được). */
+export const documentContent = (fileId: string) => apiBlob(`/workflow/documents/${fileId}/content`)

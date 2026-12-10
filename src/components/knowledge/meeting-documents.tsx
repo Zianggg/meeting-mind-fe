@@ -1,5 +1,6 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useCallback, useEffect, useId, useState } from "react"
 import { FileText, Trash2, Upload } from "lucide-react"
 import { toast } from "sonner"
@@ -12,6 +13,10 @@ import * as live from "@/lib/api/live"
 import { getProject } from "@/lib/data/projects"
 import type { Meeting } from "@/lib/data/types"
 import { shortDate } from "@/lib/format"
+import type { PreviewDoc } from "./document-preview"
+
+// Chỉ tải khi mở xem trước (kèm mammoth cho .docx).
+const DocumentPreview = dynamic(() => import("./document-preview").then((m) => m.DocumentPreview), { ssr: false })
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err))
 
@@ -133,6 +138,7 @@ export function MeetingDocumentsPanel({ meeting, canEdit }: { meeting: Meeting; 
   const [docs, setDocs] = useState<live.MeetingDocument[] | null>(null)
   const [uploading, setUploading] = useState(false)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [preview, setPreview] = useState<PreviewDoc | null>(null)
 
   const reload = useCallback(
     () =>
@@ -175,7 +181,15 @@ export function MeetingDocumentsPanel({ meeting, canEdit }: { meeting: Meeting; 
           <div key={d._id} className={rowClass}>
             <FileText className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
-              <RowTitle title={d.fileName}>{d.fileName}</RowTitle>
+              <RowTitle title={`Xem trước ${d.fileName}`}>
+                <button
+                  type="button"
+                  className="max-w-full truncate text-left hover:text-primary-text hover:underline"
+                  onClick={() => setPreview({ id: d._id, name: d.fileName, meetingId: d.meetingId })}
+                >
+                  {d.fileName}
+                </button>
+              </RowTitle>
               <div className="font-mono text-[11.5px] text-muted-foreground">
                 {fileSize(d.sizeBytes)}
                 {d.createdAt && ` · ${shortDate(uploadedDay(d.createdAt))}`}
@@ -207,6 +221,7 @@ export function MeetingDocumentsPanel({ meeting, canEdit }: { meeting: Meeting; 
         {docs === null && <p className="px-4.5 py-3 text-muted-foreground">Đang tải…</p>}
         {docs?.length === 0 && <p className="px-4.5 py-3 text-muted-foreground">Chưa có tài liệu</p>}
       </RowList>
+      {preview && <DocumentPreview doc={preview} onClose={() => setPreview(null)} />}
       {uploading && (
         <DocumentUploadDialog meetingId={meeting.id} onClose={() => setUploading(false)} onUploaded={() => void reload()} />
       )}
