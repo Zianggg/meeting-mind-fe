@@ -15,19 +15,25 @@ import {
   Mic,
   Users,
 } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "cn"
 
 import { useUiStore } from "@/components/providers/ui-store"
 import { useWorkspaceStore } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
+import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import * as live from "@/lib/api/live"
-import type { AppNotification, NotificationKind } from "@/lib/api/live"
+import type { AppNotification, NotificationKind, WorkspaceInvitation } from "@/lib/api/live"
 
 /** Hỏi lại server định kỳ để chuông cập nhật mà không cần tải lại trang. */
 const POLL_MS = 60_000
 
 const projectRoleLabel: Record<string, string> = { PM: "quản lý dự án", MEMBER: "thành viên", VIEWER: "người xem" }
+const workspaceRoleLabel: Record<string, string> = { ADMIN: "Admin", MEMBER: "thành viên", VIEWER: "người xem" }
+
+/** Lời mời vào workspace khác; lỗi thì coi như không có, không chặn chuông. */
+const loadInvitations = () => live.listInvitations().catch(() => [] as WorkspaceInvitation[])
 
 const actor = (n: AppNotification) => <b>{n.actorName ?? "Có người"}</b>
 
@@ -140,15 +146,18 @@ export function NotificationBell() {
   const openTask = useUiStore((s) => s.openTask)
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<AppNotification[]>([])
+  const [invitations, setInvitations] = useState<WorkspaceInvitation[]>([])
+  const [answering, setAnswering] = useState<string | null>(null)
   const [unread, setUnread] = useState(0)
   // Số thông báo chưa đọc lúc mở chuông: vẫn đánh dấu chấm xanh dù đã báo server là đã xem.
   const [fresh, setFresh] = useState(0)
 
   const refresh = useCallback(async () => {
     try {
-      const res = await live.getNotifications()
+      const [res, invites] = await Promise.all([live.getNotifications(), loadInvitations()])
       setItems(res.items)
       setUnread(res.unread)
+      setInvitations(invites)
       return res
     } catch {
       // Chuông không chặn việc khác: lỗi mạng thì giữ danh sách cũ, lần hỏi sau thử lại.
@@ -159,8 +168,11 @@ export function NotificationBell() {
   useEffect(() => {
     if (!ready) return
     let cancelled = false
-    const load = () =>
-      live
+    const load = () => {
+      loadInvitations().then((invites) => {
+        if (!cancelled) setInvitations(invites)
+      })
+      return live
         .getNotifications()
         .then((res) => {
           if (cancelled) return
@@ -168,6 +180,7 @@ export function NotificationBell() {
           setUnread(res.unread)
         })
         .catch(() => undefined)
+    }
     load()
     const id = setInterval(() => {
       if (!document.hidden) load()
@@ -201,22 +214,72 @@ export function NotificationBell() {
     router.push("/dashboard")
   }
 
+  const answer = (inv: WorkspaceInvitation, accept: boolean) => {
+    setAnswering(inv.workspaceId)
+    ;(accept ? live.acceptInvitation(inv.workspaceId) : live.declineInvitation(inv.workspaceId))
+      .then(() => {
+        setInvitations((list) => list.filter((x) => x.workspaceId !== inv.workspaceId))
+        if (!accept) return toast(`Đã từ chối lời mời vào ${inv.workspaceName}`)
+        toast.success(`Đã tham gia workspace ${inv.workspaceName}`, {
+          action: {
+            label: "Mở workspace",
+            onClick: () => {
+              live.switchWorkspace({ _id: inv.workspaceId, name: inv.workspaceName, role: inv.role })
+              // Tải lại toàn trang để mọi store nạp lại theo workspace mới.
+              // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+              window.location.assign("/dashboard")
+            },
+          },
+        })
+      })
+      .catch((err) => toast.error("Chưa trả lời được lời mời", { description: err instanceof Error ? err.message : String(err) }))
+      .finally(() => setAnswering(null))
+  }
+
+  const badge = unread + invitations.length
+
   return (
     <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger
-        aria-label={unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo"}
+        aria-label={badge ? `Thông báo, ${badge} chưa đọc` : "Thông báo"}
         className="relative grid size-9.5 shrink-0 place-items-center rounded-xl border bg-card text-muted-foreground hover:text-foreground"
       >
         <Bell className="size-4.5" />
-        {unread > 0 && (
+        {badge > 0 && (
           <span className="absolute -top-1.5 -right-1.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-bad px-1 text-[10.5px] font-bold text-white">
-            {unread > 9 ? "9+" : unread}
+            {badge > 9 ? "9+" : badge}
           </span>
         )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[min(380px,calc(100vw-32px))] p-0">
         <div className="border-b px-4 py-3 text-sm font-bold">Thông báo</div>
-        {items.length === 0 ? (
+        {invitations.length > 0 && (
+          <ul className="divide-y border-b bg-primary-soft/30">
+            {invitations.map((inv) => (
+              <li key={inv.workspaceId} className="flex gap-3 px-4 py-3 text-[13px]">
+                <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary-soft text-primary-text">
+                  <Users className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block leading-snug">
+                    <b>{inv.inviterName ?? "Có người"}</b> mời bạn vào workspace <b>{inv.workspaceName}</b> với vai trò{" "}
+                    {workspaceRoleLabel[inv.role] ?? inv.role}
+                  </span>
+                  {inv.invitedAt && <span className="mt-1 block text-xs text-faint">{timeAgo(inv.invitedAt)}</span>}
+                  <span className="mt-2 flex gap-2">
+                    <Button size="sm" disabled={answering === inv.workspaceId} onClick={() => answer(inv, true)}>
+                      Chấp nhận
+                    </Button>
+                    <Button size="sm" variant="outline" disabled={answering === inv.workspaceId} onClick={() => answer(inv, false)}>
+                      Từ chối
+                    </Button>
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {items.length === 0 && invitations.length > 0 ? null : items.length === 0 ? (
           <EmptyState icon={Bell} title="Chưa có thông báo" description="Khi được thêm vào cuộc họp, dự án hoặc được giao việc, bạn sẽ thấy ở đây." className="py-8" />
         ) : (
           <ul className="max-h-[min(460px,70vh)] divide-y overflow-auto">

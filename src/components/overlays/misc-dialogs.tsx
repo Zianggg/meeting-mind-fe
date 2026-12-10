@@ -89,23 +89,22 @@ export function InviteDialog({ onClose }: { onClose: Close }) {
     setDraft("")
   }
 
-  // Người đã có tài khoản được thêm ngay; email chưa có tài khoản nhận mail mời.
+  // Không ai bị thêm thẳng: người đã có tài khoản nhận lời mời (chuông + mail),
+  // email chưa có tài khoản nhận mail để đăng ký. Chấp nhận rồi mới thành thành viên.
   const invite = () => {
     if (!emails.length) return toast.error("Thêm ít nhất một email")
     setPending(true)
     Promise.allSettled(emails.map((e) => live.inviteMember(e, role)))
       .then(async (results) => {
-        const mailed = emails.filter((_, i) => {
-          const r = results[i]
-          return r.status === "fulfilled" && !!r.value?.invited
-        })
+        const sent = emails.filter((_, i) => results[i].status === "fulfilled")
         const failed = emails.flatMap((e, i) => {
           const r = results[i]
           return r.status === "rejected" ? [{ email: e, reason: r.reason instanceof Error ? r.reason.message : String(r.reason) }] : []
         })
-        const added = emails.length - mailed.length - failed.length
-        if (added) toast.success(`Đã thêm ${added} thành viên vào workspace`)
-        if (mailed.length) toast.success(`Đã gửi lời mời qua email tới ${mailed.join(", ")}`, { description: "Link mời có hiệu lực 7 ngày." })
+        if (sent.length)
+          toast.success(`Đã gửi lời mời tới ${sent.join(", ")}`, {
+            description: "Họ sẽ vào workspace sau khi chấp nhận lời mời (trong chuông thông báo hoặc link trong email, hiệu lực 7 ngày).",
+          })
         for (const f of failed) toast.error(`Chưa mời được ${f.email}`, { description: f.reason })
         await reloadWorkspace()
         if (!failed.length) onClose()
@@ -118,12 +117,12 @@ export function InviteDialog({ onClose }: { onClose: Close }) {
       onOpenChange={onClose}
       icon={Users}
       title="Mời thành viên"
-      description="Người đã có tài khoản được thêm ngay; email chưa có tài khoản sẽ nhận thư mời để đăng ký hoặc đăng nhập bằng Google."
+      description="Người được mời nhận thông báo và email; họ chấp nhận thì mới vào workspace. Email chưa có tài khoản sẽ đăng ký hoặc đăng nhập Google qua link mời."
       footer={
         <>
           {cancel(onClose)}
           <Button disabled={pending} onClick={invite}>
-            {pending ? "Đang mời…" : "Mời vào workspace"}
+            {pending ? "Đang gửi…" : "Gửi lời mời"}
           </Button>
         </>
       }

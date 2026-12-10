@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
+import { LogOut, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { Modal } from "@/components/overlays/modal"
 import { useUi } from "@/components/providers/ui-store"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { ProjectTag } from "@/components/shared/labels"
@@ -19,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ME, getPerson } from "@/lib/data/people"
 import { projects } from "@/lib/data/projects"
 import { workspaceMembers, workspaceRoleMeta } from "@/lib/data/workspace"
+import { getSession } from "@/lib/api/client"
 import * as live from "@/lib/api/live"
 import { roleProfiles } from "@/lib/permissions"
 import { matchesSearch } from "@/lib/text"
@@ -135,7 +138,85 @@ export function AccountSettings() {
         </p>
       </Panel>
       <PasswordPanel />
+      <WorkspacePanel />
     </>
+  )
+}
+
+/** Rời workspace đang mở, hoặc (Owner) xoá hẳn workspace. */
+function WorkspacePanel() {
+  const session = getSession()
+  const name = session?.workspaceName ?? ""
+  const isOwner = session?.workspaceRole === "OWNER"
+  const [confirming, setConfirming] = useState(false)
+  const [typed, setTyped] = useState("")
+  const [pending, setPending] = useState(false)
+
+  const run = () => {
+    setPending(true)
+    ;(isOwner ? live.deleteWorkspace(typed) : live.leaveWorkspace())
+      .then(() => {
+        toast.success(isOwner ? `Đã xoá workspace ${name}` : `Đã rời workspace ${name}`)
+        return live.moveToAnotherWorkspace()
+      })
+      .catch((err) => {
+        toast.error(isOwner ? "Chưa xoá được workspace" : "Chưa rời được workspace", {
+          description: err instanceof Error ? err.message : String(err),
+        })
+        setPending(false)
+      })
+  }
+
+  return (
+    <Panel>
+      <PanelHeader title="Workspace đang mở" />
+      <PanelBody className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 text-[13px]">
+          <b className="block text-sm">{name}</b>
+          <span className="text-muted-foreground">
+            {isOwner
+              ? "Bạn là chủ sở hữu. Xoá workspace thì mọi thành viên mất quyền truy cập; dữ liệu được giữ lại để khôi phục khi cần."
+              : "Rời workspace thì bạn mất quyền xem dự án, cuộc họp và task ở đây cho tới khi được mời lại."}
+          </span>
+        </div>
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
+          {isOwner ? "Xoá workspace" : "Rời workspace"}
+        </Button>
+      </PanelBody>
+      {confirming && (
+        <Modal
+          onOpenChange={(open) => {
+            if (!open && !pending) {
+              setConfirming(false)
+              setTyped("")
+            }
+          }}
+          dismissible={!pending}
+          icon={isOwner ? Trash2 : LogOut}
+          tone="bad"
+          title={isOwner ? "Xoá workspace?" : "Rời workspace?"}
+          description={
+            isOwner
+              ? `Workspace "${name}" sẽ biến mất với mọi thành viên. Gõ lại đúng tên workspace để xác nhận.`
+              : `Bạn sẽ rời "${name}". Muốn quay lại thì cần Owner hoặc Admin mời lại.`
+          }
+          footer={
+            <>
+              <Button variant="outline" disabled={pending} onClick={() => setConfirming(false)}>
+                Huỷ
+              </Button>
+              <Button variant="destructive" disabled={pending || (isOwner && typed.trim() !== name.trim())} onClick={run}>
+                {pending ? "Đang xử lý…" : isOwner ? "Xoá workspace" : "Rời workspace"}
+              </Button>
+            </>
+          }
+        >
+          {isOwner && (
+            <Input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} aria-label="Tên workspace" autoFocus />
+          )}
+        </Modal>
+      )}
+    </Panel>
   )
 }
 
@@ -205,8 +286,15 @@ function PasswordPanel() {
 
 /* ---------- Thành viên & quyền (§13.2) ---------- */
 
+const statusMeta = {
+  active: { label: "Hoạt động", tone: "ok" },
+  invited: { label: "Chờ chấp nhận", tone: "warn" },
+  disabled: { label: "Vô hiệu hoá", tone: "default" },
+} as const
+
 export function MembersSettings() {
   const { openDialog } = useUi()
+  const { reloadWorkspace } = useWorkspace()
   const [query, setQuery] = useState("")
   const [role, setRole] = useState("")
   const list = workspaceMembers.filter(
@@ -269,7 +357,26 @@ export function MembersSettings() {
                     )}
                   </TableCell>
                   <TableCell>
-                    <Badge variant={m.status === "active" ? "ok" : "warn"}>{m.status === "active" ? "Hoạt động" : "Đã mời"}</Badge>
+                    <span className="inline-flex items-center gap-2">
+                      <Badge variant={statusMeta[m.status].tone}>{statusMeta[m.status].label}</Badge>
+                      {m.status === "invited" && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            live
+                              .cancelInvitation(m.userId)
+                              .then(async () => {
+                                await reloadWorkspace()
+                                toast.success(`Đã huỷ lời mời ${p.fullName}`)
+                              })
+                              .catch((err) => toast.error("Chưa huỷ được lời mời", { description: err instanceof Error ? err.message : String(err) }))
+                          }
+                        >
+                          Huỷ lời mời
+                        </Button>
+                      )}
+                    </span>
                   </TableCell>
                 </TableRow>
               )

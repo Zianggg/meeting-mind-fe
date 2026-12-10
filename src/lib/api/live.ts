@@ -966,12 +966,57 @@ export const updateProjectMember = (
 export const removeProjectMember = (projectId: string, userId: string) =>
   api(`/workflow/projects/${projectId}/members/${toApiUser(userId)}`, { method: "DELETE" })
 
-/** Người đã có tài khoản được thêm ngay; email chưa có tài khoản thì nhận mail mời (`invited`). */
+/**
+ * Mời vào workspace. Người đã có tài khoản nhận lời mời (chuông thông báo + mail),
+ * chấp nhận thì mới thành thành viên (`pending`); email chưa có tài khoản nhận
+ * mail mời để đăng ký.
+ */
 export const inviteMember = (identifier: string, role: "ADMIN" | "MEMBER" | "VIEWER") =>
-  api<{ invited?: boolean; email?: string }>("/workflow/members/invite", {
+  api<{ invited?: boolean; pending?: boolean; mailed?: boolean; email?: string }>("/workflow/members/invite", {
     method: "POST",
     body: { workspaceId: workspaceId(), identifier, role },
   })
+
+/** Owner/Admin huỷ lời mời còn đang chờ. */
+export const cancelInvitation = (userId: string) =>
+  api(`/workflow/members/${toApiUser(userId)}/invite`, { method: "DELETE", query: { workspaceId: workspaceId() } })
+
+export type WorkspaceInvitation = {
+  workspaceId: string
+  workspaceName: string
+  role: WorkspaceRole
+  inviterName?: string
+  invitedAt?: string
+}
+
+/** Lời mời vào workspace đang chờ mình trả lời (mọi workspace). */
+export const listInvitations = () => api<WorkspaceInvitation[]>("/workflow/invitations")
+
+export const acceptInvitation = (wsId: string) =>
+  api<{ workspaceId: string; workspaceName: string; role: WorkspaceRole }>(`/workflow/invitations/${wsId}/accept`, {
+    method: "POST",
+  })
+
+export const declineInvitation = (wsId: string) => api(`/workflow/invitations/${wsId}/decline`, { method: "POST" })
+
+/** Rời workspace đang mở (không dùng cho Owner). */
+export const leaveWorkspace = () => api(`/workflow/workspaces/${workspaceId()}/leave`, { method: "POST" })
+
+/** Owner xoá workspace đang mở; gõ lại đúng tên để xác nhận. */
+export const deleteWorkspace = (confirmName: string) =>
+  api(`/workflow/workspaces/${workspaceId()}`, { method: "DELETE", body: { confirmName } })
+
+/**
+ * Sau khi rời / xoá workspace đang mở: chuyển sang workspace còn lại (ưu tiên
+ * workspace có dự án) rồi tải lại toàn trang.
+ */
+export async function moveToAnotherWorkspace() {
+  const current = workspaceId()
+  const rest = (await listWorkspaces()).filter((w) => w._id !== current)
+  const next = rest.find((w) => (w.projectCount ?? 0) > 0) ?? rest[0]
+  if (next) switchWorkspace(next)
+  window.location.assign(next ? "/dashboard" : "/login")
+}
 
 /* ---------- Bot ghi âm Google Meet ---------- */
 
