@@ -9,7 +9,7 @@ import { RecordActions, canRecord } from "@/components/meeting/record-actions"
 import { AudioBar, secondsOf, useRecordAudio } from "@/components/meeting/audio-player"
 import { RecordPicker, useSelectedRecord } from "@/components/meeting/record-picker"
 import { useUi } from "@/components/providers/ui-store"
-import { ProcessingChecklist, stageOf } from "@/components/meeting/processing-progress"
+import { ProcessingChecklist, isLiveNow, stageOf } from "@/components/meeting/processing-progress"
 import { useWorkspace } from "@/components/providers/workspace-store"
 import { EmptyState } from "@/components/shared/empty-state"
 import { Panel, PanelHeader } from "@/components/shared/panel"
@@ -97,7 +97,7 @@ export function TranscriptTab({ meeting }: { meeting: Meeting }) {
             </p>
           </div>
         </div>
-        <ProcessingChecklist stage={stageOf(meeting)} />
+        <ProcessingChecklist meetingId={isLiveNow(meeting) ? null : meeting.id} stage={stageOf(meeting)} />
       </Panel>
     )
   }

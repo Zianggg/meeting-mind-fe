@@ -18,6 +18,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { usePagination } from "@/hooks/use-pagination"
 import { useViews } from "@/hooks/use-views"
+import { isLiveNow, stageOf, useProcessingPct } from "@/components/meeting/processing-progress"
 import { TODAY, processingSteps, sourceLabel, isPastDue } from "@/lib/data/meetings"
 import { SOURCE_TYPES, isSourceType, type Meeting, type SourceType } from "@/lib/data/types"
 import { addDays } from "@/lib/format"
@@ -235,6 +236,14 @@ function EmptyRow({ cols }: { cols: number }) {
   )
 }
 
+/** Nhãn bước đang chạy kèm phần trăm ước lượng. */
+function ProcessingBadge({ meeting }: { meeting: Meeting }) {
+  const live = isLiveNow(meeting)
+  const pct = useProcessingPct(live ? null : meeting.id, stageOf(meeting))
+  const label = meeting.processing?.label ?? processingSteps[meeting.processing?.step ?? 0]
+  return <Badge variant="ai">{live ? label : `${label} · khoảng ${pct}%`}</Badge>
+}
+
 /** Ba vạch tiến trình tải lên · phiên âm · phân tích. */
 export function ProcessingSteps({ meeting }: { meeting: Meeting }) {
   const p = meeting.processing
@@ -288,9 +297,7 @@ function ProcessingTable({ rows, onOpen }: { rows: Meeting[]; onOpen: (m: Meetin
               {m.phase === "failed" ? (
                 <Badge variant="bad">{m.error}</Badge>
               ) : (
-                <Badge variant="ai">
-                  {m.processing?.label ?? `${processingSteps[m.processing?.step ?? 0]} ${m.processing?.pct ?? 0}%`}
-                </Badge>
+                <ProcessingBadge meeting={m} />
               )}
             </TableCell>
             <TableCell onClick={(e) => e.stopPropagation()}>

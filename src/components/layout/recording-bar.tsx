@@ -18,6 +18,8 @@ export function RecordingBar() {
   const pathname = usePathname()
   if (!rec.busy || !rec.session || pathname === "/record") return null
   const { phase, session } = rec
+  // Đã bấm "Chạy nền": thanh tiến trình xử lý (FinishingDialog) báo thay ở cùng chỗ này.
+  if (rec.finishing && (phase === "uploading" || phase === "failed")) return null
 
   return (
     <div data-print="hide" className="fixed inset-x-0 bottom-22 z-40 flex justify-center px-4 sm:right-30 sm:bottom-4" role="status" aria-live="polite">

@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { CircleAlert, FileText, Pencil } from "lucide-react"
+import { CircleAlert, FileText, Lock, Pencil } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "cn"
 
@@ -65,6 +65,8 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
 
   const status = live.status
   const can = rec?.can
+  // Đã gửi duyệt: khoá sửa (backend cũng chặn), để người duyệt đọc đúng bản sẽ được chốt.
+  const locked = status === "pending_approval" && !!record?.mine
   const index = steps.findIndex((s) => s.key === status)
   const change = (next: MinutesStatus, message: string) => {
     setMinutesStatus(meeting.id, next)
@@ -99,7 +101,12 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
         </ol>
         {!editing && (
           <div className="ml-auto flex flex-wrap gap-2">
-            {can?.editMinutes && (
+            {locked && (
+              <Button variant="soft" disabled>
+                <Lock /> Chỉnh sửa biên bản
+              </Button>
+            )}
+            {!locked && can?.editMinutes && (
               <Button variant="soft" onClick={() => setEditing(true)}>
                 <Pencil /> Chỉnh sửa biên bản
               </Button>
@@ -152,7 +159,9 @@ export function MinutesTab({ meeting }: { meeting: Meeting }) {
                 <span>
                   {status === "approved"
                     ? "Biên bản đã duyệt là bản chốt, không sửa nữa."
-                    : "Chỉ người ghi âm bản này sửa được biên bản."}
+                    : status === "pending_approval"
+                      ? "Biên bản đang chờ duyệt nên đã khoá sửa. Nếu không được duyệt, biên bản về nháp và sửa lại được."
+                      : "Chỉ người ghi âm bản này sửa được biên bản."}
                 </span>
               </div>
               <BackendMinutes minutes={live} />

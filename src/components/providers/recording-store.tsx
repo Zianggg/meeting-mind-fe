@@ -57,7 +57,14 @@ export type SessionNote = { type: NoteType; body: string; at: string }
 export type LiveLine = { id: number; text: string; at: string; speakerId: string; auto?: boolean; manual?: boolean }
 export type GuestSpeaker = { key: string; name: string }
 /** Cuộc họp vừa bấm kết thúc: hộp "Đang hoàn tất cuộc họp" theo dõi đến khi có biên bản. */
-export type Finishing = { meetingId: string; title: string; seconds: number; notes: number }
+export type Finishing = {
+  meetingId: string
+  title: string
+  seconds: number
+  notes: number
+  /** Đã bấm "Chạy nền": hộp thoại thu thành thanh nhỏ ở cuối màn hình. */
+  minimized?: boolean
+}
 
 export const GUEST_PREFIX = "spk-"
 const guestNo = (n: number): GuestSpeaker => ({ key: `${GUEST_PREFIX}${n}`, name: `Người nói ${n}` })
@@ -160,6 +167,11 @@ function useRecordingState() {
   const [interim, setInterim] = useState("")
   const [guests, setGuests] = useState<GuestSpeaker[]>([guestNo(1)])
   const [finishing, setFinishing] = useState<Finishing | null>(null)
+  // `upload` chạy xong sau nhiều giây: cần biết lúc đó người dùng đã bấm "Chạy nền" chưa.
+  const minimizedRef = useRef(false)
+  useEffect(() => {
+    minimizedRef.current = !!finishing?.minimized
+  }, [finishing])
   const [speaker, setSpeakerState] = useState(guestNo(1).key)
   // Câu mới gắn người đang nói lúc câu đó xong, đọc trong onresult nên cần ref.
   const speakerRef = useRef(guestNo(1).key)
@@ -526,7 +538,8 @@ function useRecordingState() {
         await live.uploadRecording(file, target.meetingId)
         await reloadWorkspace()
         reset()
-        router.push(`/meetings/${target.meetingId}?tab=transcript`)
+        // Đang chạy nền thì người dùng ở lại trang họ đang xem.
+        if (!minimizedRef.current) router.push(`/meetings/${target.meetingId}?tab=transcript`)
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err))
         setPhase("failed")
@@ -551,8 +564,10 @@ function useRecordingState() {
       speaker,
       guests,
       finishing,
-      /** Đóng hộp tiến trình (chạy nền); việc xử lý trên server vẫn tiếp tục. */
+      /** Bỏ hẳn hộp tiến trình; việc xử lý trên server không phụ thuộc vào nó. */
       closeFinishing: () => setFinishing(null),
+      /** "Chạy nền": thu hộp tiến trình thành thanh nhỏ, hoặc mở lại. */
+      minimizeFinishing: (minimized: boolean) => setFinishing((f) => (f ? { ...f, minimized } : f)),
       /** Đã chọn cuộc họp (sẵn sàng, đang ghi hoặc chưa tải lên xong). */
       active: phase !== "idle",
       /** Đang thu hoặc có bản ghi chưa tải lên: không được đổi cuộc họp. */
