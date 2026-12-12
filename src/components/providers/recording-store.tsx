@@ -12,8 +12,10 @@ import {
   AudioTail,
   commitWindow,
   encodeWav,
+  nextWindowDelay,
   relabelLines,
   unit,
+  WINDOW_STEP_MS,
   type Voice,
   type WindowSegment,
   type WindowState,
@@ -63,8 +65,11 @@ const guestNumber = (key: string) => Number(key.slice(GUEST_PREFIX.length))
 /** Chưa đặt tên riêng: vẫn là "Người nói N". */
 const unnamed = (g: GuestSpeaker) => g.name === guestNo(guestNumber(g.key)).name
 
-/** Phiên âm bằng máy chủ: mỗi chừng này gửi phần âm thanh chưa chốt, dài tối đa chừng kia. */
-const WINDOW_STEP_MS = 3000
+/**
+ * Phiên âm bằng máy chủ: gửi phần âm thanh chưa chốt (dài tối đa WINDOW_SECONDS),
+ * chữ hiện sau lời nói chừng WINDOW_STEP_MS. Máy chủ có GPU trả trong ~0,3 giây;
+ * khi nó chậm thì nghỉ gấp đôi thời gian vừa chờ (xem nextWindowDelay).
+ */
 const WINDOW_SECONDS = 28
 
 /** Định dạng trình duyệt ghi được: Chrome/Firefox ra webm/opus, Safari ra mp4/aac. */
@@ -362,6 +367,7 @@ function useRecordingState() {
         return
       }
       busy = true
+      const sentAt = performance.now()
       live
         .transcribeLiveWindow(meetingId, encodeWav(tail.slice(from, now)))
         .then((segments) => {
@@ -390,16 +396,27 @@ function useRecordingState() {
         })
         .finally(() => {
           busy = false
+          schedule(nextWindowDelay(performance.now() - sentAt))
         })
     }
-    const timer = setInterval(tick, WINDOW_STEP_MS)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = (ms: number) => {
+      if (stopped) return
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        tick()
+        // Lượt này không gửi gì (đang im lặng…): xem lại ở nhịp sau.
+        if (!busy) schedule(WINDOW_STEP_MS)
+      }, ms)
+    }
+    schedule(WINDOW_STEP_MS)
     tail.onSpeech = (active) => {
       if (active && !state.pending.length) setInterim("đang nói…")
     }
     return () => {
       stopped = true
       setLiveError(null)
-      clearInterval(timer)
+      clearTimeout(timer)
       // Tạm dừng / kết thúc: câu đang nói dở giữ bản chép gần nhất.
       emit(state.pending)
       tail.onSpeech = null

@@ -28,6 +28,16 @@ export const MIN_SPEAKER_SECONDS = 2
 /** Chỉ gộp cụm lại bấy nhiêu câu gần nhất (~10–15 phút nói) cho nhẹ máy; câu cũ hơn giữ nguyên. */
 export const RECLUSTER_LIMIT = 150
 
+/** Nhịp gửi cửa sổ phiên âm khi máy chủ rảnh. */
+export const WINDOW_STEP_MS = 1000
+/** Máy chủ chậm mấy cũng không chờ quá lâu: người ghi cần thấy chữ còn chạy. */
+const WINDOW_MAX_DELAY_MS = 6000
+
+/** Nghỉ bao lâu trước khi gửi cửa sổ kế tiếp, theo thời gian lượt vừa rồi: máy chủ dùng chung một model cho mọi phiên. */
+export function nextWindowDelay(tookMs: number): number {
+  return Math.min(WINDOW_MAX_DELAY_MS, Math.max(WINDOW_STEP_MS, tookMs * 2))
+}
+
 /** Dưới mức này coi như micro im lặng hẳn (không cần gửi đi phiên âm). */
 const SOUND_FLOOR = 0.003
 

@@ -1,4 +1,4 @@
-import { assignSpeakers, clusterVoices, commitWindow, encodeWav, relabelLines, resample, unit, type Voice } from "@/lib/live-speaker"
+import { assignSpeakers, clusterVoices, commitWindow, encodeWav, nextWindowDelay, relabelLines, resample, unit, type Voice } from "@/lib/live-speaker"
 
 // Hai "giọng" vuông góc nhau, và biến thể gần giống của từng giọng.
 const A = [1, 0, 0]
@@ -103,5 +103,13 @@ describe("commitWindow (phiên âm cửa sổ trượt)", () => {
     expect(full.lines.map((l) => l.text)).toEqual(["x"])
     const silent = commitWindow({ committed: 5, pending: [] }, [], 5, 20)
     expect(silent).toEqual({ state: { committed: 18, pending: [] }, lines: [] })
+  })
+})
+
+describe("nextWindowDelay", () => {
+  it("máy chủ nhanh thì mỗi giây một lượt, chậm thì nghỉ gấp đôi, có giới hạn", () => {
+    expect(nextWindowDelay(250)).toBe(1000)
+    expect(nextWindowDelay(1500)).toBe(3000)
+    expect(nextWindowDelay(9000)).toBe(6000)
   })
 })
